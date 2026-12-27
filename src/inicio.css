@@ -1,0 +1,35 @@
+/*
+  Inicio: el título y una línea de cartas de muestra; debajo, los dos modos de jugar.
+  Se usa en el móvil (unirse) y en el portátil (crear sala), así que va a una columna
+  que se abre en dos cuando hay sitio.
+*/
+.inicio {
+  --toque: 48px;
+  max-width: 1040px; margin: 0 auto; min-height: 100dvh;
+  padding: clamp(24px, 6vw, 72px) clamp(16px, 4vw, 48px) 48px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-content: start; gap: 40px 56px;
+}
+.inicio header { grid-column: 1 / -1; display: grid; gap: 24px; }
+.inicio h1 { font-size: clamp(3rem, 9vw, 6.5rem); line-height: .95; }
+.inicio .entrada { max-width: 40ch; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+
+/* Cartas de muestra: el color de cada década, como en la partida. */
+.muestra { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.muestra li {
+  background: var(--decada); color: #10131c;
+  padding: 10px 12px 8px; min-width: 4.6em; border-radius: var(--md-sys-shape-corner-medium);
+  font-size: clamp(1.25rem, 3vw, 1.75rem); line-height: 1; font-weight: 900;
+  font-variation-settings: 'wdth' 125, 'opsz' 144; font-variant-numeric: tabular-nums;
+}
+
+.inicio .modo {
+  display: grid; gap: 16px; align-content: start; justify-items: start;
+  padding-top: 20px; border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.inicio .unirse { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; width: 100%; margin-top: 8px; }
+.inicio .unirse md-outlined-text-field { flex: 1 1 180px; max-width: 260px; }
+.inicio .unirse md-outlined-button { margin-top: 4px; }
+.inicio md-filled-button, .inicio md-filled-tonal-button, .inicio md-outlined-button { min-height: var(--toque); }
+
+.proximamente { grid-template-columns: 1fr; align-content: center; justify-items: start; gap: 24px; max-width: 720px; }

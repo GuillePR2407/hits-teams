@@ -1,14 +1,24 @@
 import * as R from '../juego-anio/reglas.js';
 import { CANCIONES } from '../juego-anio/canciones.js';
 import { esc, url, crearAviso } from '../ui/html.js';
+import { intentarReproducir } from '../ui/audio.js';
 import { color, decada, htmlLinea, htmlMarcador, nombreHueco } from '../ui/linea.js';
-import './estilo.css';
+import { ir } from '../router.js';
+import './aqui.css';
 
+// "Jugar aquí": un solo dispositivo que todos miran (portátil, tele o un móvil que se pasa).
+// Devuelve la función que la desmonta (para el audio al salir de la vista).
 export function montarAqui(contenedor) {
   const app = document.createElement('main');
+  app.className = 'pantalla-sala aqui';
   const audio = document.createElement('audio');
   audio.preload = 'auto';
-  contenedor.replaceChildren(app, audio);
+  // Si el navegador bloquea el sonido, una capa a pantalla completa pide un toque.
+  const capa = document.createElement('button');
+  capa.className = 'activar-sonido';
+  capa.hidden = true;
+  capa.innerHTML = '<span class="headline-large">Toca para activar el sonido</span>';
+  contenedor.replaceChildren(app, audio, capa);
   const avisar = crearAviso(contenedor);
 
   const GUARDADO = 'hits-por-equipos';
@@ -62,12 +72,14 @@ export function montarAqui(contenedor) {
     if (g?.carta) audio.src = g.carta.audio;
     else audio.removeAttribute('src');
   }
+  const sonar = () => intentarReproducir(audio,
+    () => { capa.hidden = false; },
+    () => avisar('No se pudo reproducir. Revisa la conexión y vuelve a intentarlo.'));
   function alternarAudio() {
     if (!audio.paused) return audio.pause();
-    audio.play().catch(e => {
-      if (e.name !== 'AbortError') avisar('No se pudo reproducir. Revisa la conexión y vuelve a intentarlo.');
-    });
+    sonar();
   }
+  capa.addEventListener('click', () => { capa.hidden = true; sonar(); });
   function pintarAudio() {
     const d = app.querySelector('.disco');
     if (!d) return;
@@ -82,29 +94,34 @@ export function montarAqui(contenedor) {
 
   /* ---------- trozos de pantalla ---------- */
   const htmlDisco = () => `<button class="disco" data-a="audio" style="${color(g.turno)}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></span></button>`;
+  const htmlEscucha = (titulo, nota) => `<section class="escucha">${htmlDisco()}<div class="texto">
+      <h2 class="headline-large">${titulo}</h2>
+      <div class="progreso"><i></i></div>
+      <p class="nota">${nota}</p></div></section>`;
 
   /* ---------- pantallas ---------- */
   function pantallaInicio() {
     const n = config.nombres.length;
-    const op = (v, actual, t) => `<option value="${v}" ${String(v) === String(actual) ? 'selected' : ''}>${t}</option>`;
-    app.innerHTML = `<div class="inicio">
-      <header><h1>¿De qué año es?</h1>
-      <p class="entrada">Escuchad la canción y colocadla en vuestra línea de tiempo. Gana el primer equipo que complete la suya.</p></header>
-      ${g ? '<div class="acciones"><button class="btn principal" data-a="continuar">Continuar la partida guardada</button></div>' : ''}
+    const op = (v, actual, t) => `<md-select-option value="${v}" ${String(v) === String(actual) ? 'selected' : ''}><div slot="headline">${t}</div></md-select-option>`;
+    app.innerHTML = `<div class="config">
+      <md-text-button class="volver" data-a="volver">Volver al inicio</md-text-button>
+      <header><h1 class="display-large">¿De qué año es?</h1>
+      <p class="entrada title-large">Escuchad la canción y colocadla en vuestra línea de tiempo. Gana el primer equipo que complete la suya.</p></header>
+      ${g ? '<div class="acciones"><md-filled-button data-a="continuar">Continuar la partida guardada</md-filled-button></div>' : ''}
       <form>
-        <h2>Equipos</h2>
+        <h2 class="headline-medium">Equipos</h2>
         <div class="filas">${config.nombres.map((x, i) => `<div class="fila" style="${color(i)}"><span class="punto"></span>
-          <input data-i="${i}" value="${esc(x)}" maxlength="24" aria-label="Nombre del equipo ${i + 1}" autocomplete="off">
-          ${n > MIN_EQUIPOS ? `<button type="button" class="btn enlace" data-a="quitar" data-i="${i}" aria-label="Quitar ${esc(x)}">Quitar</button>` : ''}</div>`).join('')}</div>
-        ${n < MAX_EQUIPOS ? '<button type="button" class="btn" data-a="anadir">Añadir equipo</button>' : ''}
-        <div class="opciones" style="margin:28px 0">
-          <label>Música<select name="musica">${op('todo', config.musica, 'Todo mezclado')}${op('int', config.musica, 'Internacional')}${op('es', config.musica, 'En español y latina')}</select></label>
-          <label>Época<select name="epoca">${op(0, config.epoca, 'Todas')}${op(1980, config.epoca, 'Desde los 80')}${op(2000, config.epoca, 'Desde el 2000')}</select></label>
-          <label>Cartas para ganar<select name="meta">${op(5, config.meta, '5, partida corta')}${op(7, config.meta, '7')}${op(10, config.meta, '10, partida normal')}</select></label>
+          <md-outlined-text-field data-i="${i}" value="${esc(x)}" maxlength="24" aria-label="Nombre del equipo ${i + 1}" autocomplete="off"></md-outlined-text-field>
+          ${n > MIN_EQUIPOS ? `<md-text-button type="button" data-a="quitar" data-i="${i}" aria-label="Quitar ${esc(x)}">Quitar</md-text-button>` : ''}</div>`).join('')}</div>
+        ${n < MAX_EQUIPOS ? '<md-outlined-button type="button" data-a="anadir">Añadir equipo</md-outlined-button>' : ''}
+        <div class="opciones">
+          <md-outlined-select name="musica" label="Música">${op('todo', config.musica, 'Todo mezclado')}${op('int', config.musica, 'Internacional')}${op('es', config.musica, 'En español y latina')}</md-outlined-select>
+          <md-outlined-select name="epoca" label="Época">${op(0, config.epoca, 'Todas')}${op(1980, config.epoca, 'Desde los 80')}${op(2000, config.epoca, 'Desde el 2000')}</md-outlined-select>
+          <md-outlined-select name="meta" label="Cartas para ganar">${op(5, config.meta, '5, partida corta')}${op(7, config.meta, '7')}${op(10, config.meta, '10, partida normal')}</md-outlined-select>
         </div>
-        <button class="btn principal" ${cargando ? 'disabled' : ''}>${cargando ? 'Cargando canciones…' : 'Empezar partida'}</button>
+        <md-filled-button type="submit" class="empezar" ${cargando ? 'disabled' : ''}>${cargando ? 'Cargando canciones…' : 'Empezar partida'}</md-filled-button>
       </form>
-      <details><summary>Cómo se juega</summary><ul>
+      <details><summary class="title-medium">Cómo se juega</summary><ul>
         <li><strong>En vuestro turno</strong>, escuchad la canción y elegid el hueco de la línea donde encaja su año. Si acertáis, os quedáis la carta.</li>
         <li><strong>Decid título y artista</strong> en voz alta antes de revelar. Si acertáis los dos, ganáis una ficha (máximo ${R.MAX_FICHAS}).</li>
         <li><strong>Retar cuesta una ficha.</strong> Si creéis que el otro equipo se equivoca, elegid otro hueco. Si falla y vosotros acertáis, la carta es vuestra.</li>
@@ -117,14 +134,12 @@ export function montarAqui(contenedor) {
     const e = R.activo(g);
     const hueco = i => `<button class="hueco ${i === elegido ? 'elegido' : ''}" style="${color(g.turno)}" data-a="hueco" data-i="${i}" aria-pressed="${i === elegido}" aria-label="${nombreHueco(e.linea, i)}">${i === elegido ? '?' : '+'}</button>`;
     app.innerHTML = `${htmlMarcador(g)}
-      <section class="escucha">${htmlDisco()}<div class="texto"><h2>Turno de ${esc(e.nombre)}</h2>
-        <div class="progreso"><i></i></div>
-        <p class="nota">Tocad el disco para escuchar.</p></div></section>
-      <h2>¿Dónde va esta canción?</h2>
+      ${htmlEscucha(`Turno de ${esc(e.nombre)}`, 'Tocad el disco para escuchar.')}
+      <h2 class="headline-medium">¿Dónde va esta canción?</h2>
       ${htmlLinea(e.linea, hueco)}
-      <div class="acciones"><button class="btn principal" data-a="confirmar" ${elegido == null ? 'disabled' : ''}>${elegido == null ? 'Elegid un hueco' : `Colocar: ${nombreHueco(e.linea, elegido).toLowerCase()}`}</button>
-        <button class="btn" data-a="saltar" ${e.fichas < 1 ? 'disabled' : ''}>Otra canción (1 ficha)</button>
-        <button class="btn" data-a="comprar" ${e.fichas < R.PRECIO_CARTA ? 'disabled' : ''}>Comprar carta (${R.PRECIO_CARTA} fichas)</button></div>
+      <div class="acciones"><md-filled-button data-a="confirmar" ${elegido == null ? 'disabled' : ''}>${elegido == null ? 'Elegid un hueco' : `Colocar: ${nombreHueco(e.linea, elegido).toLowerCase()}`}</md-filled-button>
+        <md-outlined-button data-a="saltar" ${e.fichas < 1 ? 'disabled' : ''}>Otra canción (1 ficha)</md-outlined-button>
+        <md-outlined-button data-a="comprar" ${e.fichas < R.PRECIO_CARTA ? 'disabled' : ''}>Comprar carta (${R.PRECIO_CARTA} fichas)</md-outlined-button></div>
       ${htmlBarra()}`;
   }
 
@@ -139,14 +154,12 @@ export function montarAqui(contenedor) {
     const pueden = g.equipos.map((x, i) => i).filter(i => i !== g.turno && g.equipos[i].fichas > 0 && !g.retos.some(r => r.equipo === i));
     const libres = e.linea.length + 1 - 1 - g.retos.length;
     app.innerHTML = `${htmlMarcador(g)}
-      <section class="escucha">${htmlDisco()}<div class="texto"><h2>¿Alguien reta a ${esc(e.nombre)}?</h2>
-        <div class="progreso"><i></i></div>
-        <p class="nota">${esc(e.nombre)}: decid ahora título y artista si los sabéis.</p></div></section>
+      ${htmlEscucha(`¿Alguien reta a ${esc(e.nombre)}?`, `${esc(e.nombre)}: decid ahora título y artista si los sabéis.`)}
       ${htmlLinea(e.linea, hueco)}
       <div class="panel">
-        ${pueden.length && libres > 0 ? `<p>${retador == null ? 'Retar cuesta 1 ficha. ¿Qué equipo reta?' : `${esc(g.equipos[retador].nombre)}: elegid otro hueco en la línea.`}</p>
-        <div class="acciones">${pueden.map(i => `<button class="btn equipo" style="${color(i)}" data-a="retador" data-i="${i}" aria-pressed="${i === retador}">${esc(g.equipos[i].nombre)}</button>`).join('')}</div>` : '<p>No quedan más retos posibles.</p>'}
-        <div class="acciones"><button class="btn principal" data-a="revelar">Revelar el año</button></div>
+        ${pueden.length && libres > 0 ? `<p class="title-large">${retador == null ? 'Retar cuesta 1 ficha. ¿Qué equipo reta?' : `${esc(g.equipos[retador].nombre)}: elegid otro hueco en la línea.`}</p>
+        <div class="acciones">${pueden.map(i => `<button class="equipo" style="${color(i)}" data-a="retador" data-i="${i}" aria-pressed="${i === retador}"><span class="punto"></span>${esc(g.equipos[i].nombre)}</button>`).join('')}</div>` : '<p class="title-large">No quedan más retos posibles.</p>'}
+        <div class="acciones"><md-filled-button data-a="revelar">Revelar el año</md-filled-button></div>
       </div>${htmlBarra()}`;
   }
 
@@ -161,28 +174,30 @@ export function montarAqui(contenedor) {
     }[res.tipo];
     const dueno = g.equipos[res.equipo ?? g.turno];
     app.innerHTML = `${htmlMarcador(g)}
-      <section class="revelada">${url(c.portada) ? `<img src="${url(c.portada)}" alt="">` : ''}
-        <div class="texto"><span class="grande" style="${decada(c.year)}">${c.year}</span>
-          <p class="tema">${esc(c.title)}<br>${esc(c.artist)}</p>
-          ${url(c.enlace) ? `<p class="nota"><a href="${url(c.enlace)}" target="_blank" rel="noopener">Escuchar entera en Apple Music</a></p>` : ''}</div>
-        ${htmlDisco()}</section>
-      <h2 class="veredicto">${esc(texto)}</h2>
-      <div class="panel"><p>¿${esc(e.nombre)} dijo bien el título y el artista?</p>
-        <div class="acciones"><button class="btn principal" data-a="siguiente" data-v="1">${e.fichas < R.MAX_FICHAS ? 'Sí, gana una ficha' : 'Sí, pero ya tiene el máximo'}</button>
-        <button class="btn" data-a="siguiente" data-v="0">No</button></div></div>
-      <h2 style="margin-top:28px">Línea de ${esc(dueno.nombre)}</h2>
+      <section class="revelada">
+        <div class="etiqueta" style="${decada(c.year)}">${url(c.portada) ? `<img src="${url(c.portada)}" alt="">` : ''}
+          <span class="grande display-large">${c.year}</span></div>
+        <div class="texto">
+          <p class="tema headline-medium">${esc(c.title)}<br><span class="artista">${esc(c.artist)}</span></p>
+          ${url(c.enlace) ? `<p class="nota"><a href="${url(c.enlace)}" target="_blank" rel="noopener">Escuchar entera en Apple Music</a></p>` : ''}
+          ${htmlDisco()}</div></section>
+      <h2 class="veredicto headline-large">${esc(texto)}</h2>
+      <div class="panel"><p class="title-large">¿${esc(e.nombre)} dijo bien el título y el artista?</p>
+        <div class="acciones"><md-filled-button data-a="siguiente" data-v="1">${e.fichas < R.MAX_FICHAS ? 'Sí, gana una ficha' : 'Sí, pero ya tiene el máximo'}</md-filled-button>
+        <md-outlined-button data-a="siguiente" data-v="0">No</md-outlined-button></div></div>
+      <h2 class="headline-medium linea-de">Línea de ${esc(dueno.nombre)}</h2>
       ${htmlLinea(dueno.linea, null, res.tipo === 'fallo' ? null : dueno.linea.find(x => x.id === c.id))}
       ${htmlBarra()}`;
   }
 
   function pantallaFinal() {
     const orden = g.equipos.map((e, i) => ({ e, i })).sort((a, b) => (b.i === g.ganador) - (a.i === g.ganador) || b.e.linea.length - a.e.linea.length);
-    app.innerHTML = `<div class="final"><header><h1>¡Gana ${esc(g.equipos[g.ganador].nombre)}!</h1></header>
-      <div class="acciones"><button class="btn principal" data-a="revancha" ${cargando ? 'disabled' : ''}>${cargando ? 'Cargando canciones…' : 'Jugar la revancha'}</button><button class="btn" data-a="nueva">Cambiar equipos</button></div>
-      <ol>${orden.map(({ e, i }) => `<li><h3 style="${color(i)}"><span class="punto"></span>${esc(e.nombre)}: ${e.linea.length} cartas</h3>${htmlLinea(e.linea)}</li>`).join('')}</ol></div>`;
+    app.innerHTML = `<div class="final"><header><h1 class="display-large">¡Gana ${esc(g.equipos[g.ganador].nombre)}!</h1></header>
+      <div class="acciones"><md-filled-button data-a="revancha" ${cargando ? 'disabled' : ''}>${cargando ? 'Cargando canciones…' : 'Jugar la revancha'}</md-filled-button><md-outlined-button data-a="nueva">Cambiar equipos</md-outlined-button></div>
+      <ol>${orden.map(({ e, i }) => `<li><h3 class="headline-small" style="${color(i)}"><span class="punto"></span>${esc(e.nombre)}: ${e.linea.length} cartas</h3>${htmlLinea(e.linea)}</li>`).join('')}</ol></div>`;
   }
 
-  const htmlBarra = () => `<div class="barra"><span>Ronda ${g.ronda}</span><button class="btn enlace" data-a="salir">Salir al inicio</button></div>`;
+  const htmlBarra = () => `<div class="barra"><span>Ronda ${g.ronda}</span><md-text-button data-a="salir">Salir al inicio</md-text-button></div>`;
 
   let enInicio = true;
   function pintar() {
@@ -221,6 +236,7 @@ export function montarAqui(contenedor) {
 
   const acciones = {
     audio: alternarAudio,
+    volver() { ir('#/'); },
     anadir() {
       let k = config.nombres.length + 1;
       while (config.nombres.includes(`Equipo ${k}`)) k++;
@@ -252,7 +268,7 @@ export function montarAqui(contenedor) {
     if (!b || b.disabled) return;
     const { a, i } = b.dataset;
     acciones[a](b.dataset);
-    if (a === 'audio' || a === 'revancha') return;
+    if (a === 'audio' || a === 'revancha' || a === 'volver') return;
     guardar();
     pintar();
     // Al repintar se pierde el foco: se devuelve al mismo control para quien usa teclado.
@@ -271,4 +287,6 @@ export function montarAqui(contenedor) {
   if (previo.config) config = { ...config, ...previo.config };
   if (previo.g && previo.g.fase !== 'final') g = previo.g;
   pintar();
+
+  return () => { audio.pause(); capa.hidden = true; };
 }

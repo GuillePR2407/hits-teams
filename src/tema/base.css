@@ -91,6 +91,13 @@ button { cursor: pointer; touch-action: manipulation; }
   --md-filled-button-label-text-size: var(--md-sys-typescale-title-large-size);
   --md-filled-tonal-button-label-text-size: var(--md-sys-typescale-title-large-size);
   --md-outlined-button-label-text-size: var(--md-sys-typescale-title-large-size);
+  --md-text-button-container-height: clamp(48px, 4.5vw, 72px);
+  --md-text-button-label-text-size: var(--md-sys-typescale-body-large-size);
+  /* Con la etiqueta más grande, el interlineado fijo de 20 px de Material Web cortaría los rasgos descendentes. */
+  --md-filled-button-label-text-line-height: 1.25;
+  --md-filled-tonal-button-label-text-line-height: 1.25;
+  --md-outlined-button-label-text-line-height: 1.25;
+  --md-text-button-label-text-line-height: 1.25;
   font-size: var(--md-sys-typescale-body-large-size); line-height: var(--md-sys-typescale-body-large-line-height);
   max-width: 1600px; margin: 0 auto; padding: clamp(16px, 3vw, 48px);
 }
@@ -111,7 +118,8 @@ button { cursor: pointer; touch-action: manipulation; }
   padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 16px;
 }
-.pantalla-movil :is(button, md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button) { min-height: var(--toque); }
+/* :where() deja la especificidad en .pantalla-movil, así .hueco conserva su altura de carta. */
+.pantalla-movil :where(button, md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button) { min-height: var(--toque); }
 .pantalla-movil .acciones { margin-top: auto; flex-direction: column; align-items: stretch; }
 
 /* ---------- piezas sueltas ---------- */
@@ -188,8 +196,6 @@ button { cursor: pointer; touch-action: manipulation; }
 }
 .aviso.visible { visibility: visible; }
 
-@media (max-width: 520px) {
-}
 @media (prefers-reduced-motion: reduce) {
   .carta.nueva { animation: none; }
   .hueco.elegido { transition: none; }
