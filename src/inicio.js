@@ -1,6 +1,7 @@
-import { esc, enviarConEnter } from './ui/html.js';
+import { enviarConEnter, crearAviso } from './ui/html.js';
 import { decada } from './ui/linea.js';
 import { ir } from './router.js';
+import { crearSala } from './online/repo.js';
 import './inicio.css';
 
 // Una línea de muestra: dice de un vistazo de qué va el juego.
@@ -52,21 +53,47 @@ export function montarInicio(contenedor) {
   });
 }
 
-// Hasta que lleguen las salas online (Task 7), crear, unirse y sala muestran esto.
-export function montarProximamente(contenedor, ruta) {
+const op = (v, actual, texto) => `<md-select-option value="${v}" ${v === actual ? 'selected' : ''}><div slot="headline">${texto}</div></md-select-option>`;
+
+// "Crear sala": las mismas opciones que "Jugar aquí", sin equipos (se forman desde los móviles).
+export function montarCrear(contenedor) {
+  let montada = true;
   const app = document.createElement('main');
-  app.className = 'inicio proximamente';
+  app.className = 'inicio crear';
   app.innerHTML = `
-    <h1 class="display-small">Próximamente</h1>
-    <p class="title-large entrada">${ruta.codigo ? `La sala ${esc(ruta.codigo)} aún no se puede abrir. ` : ''}Las salas online están en camino. Mientras tanto, podéis jugar en este dispositivo.</p>
-    <div class="acciones">
-      <md-filled-button data-a="aqui">Jugar aquí</md-filled-button>
-      <md-text-button data-a="inicio">Volver al inicio</md-text-button>
-    </div>`;
+    <md-text-button class="volver" data-a="inicio">Volver al inicio</md-text-button>
+    <h1 class="display-small">Crear sala</h1>
+    <p class="title-large entrada">Este dispositivo pondrá la música y cada equipo jugará desde su móvil.</p>
+    <form novalidate>
+      <div class="opciones">
+        <md-outlined-select name="musica" label="Música">${op('todo', 'todo', 'Todo mezclado')}${op('int', 'todo', 'Internacional')}${op('es', 'todo', 'En español y latina')}</md-outlined-select>
+        <md-outlined-select name="epoca" label="Época">${op(0, 0, 'Todas')}${op(1980, 0, 'Desde los 80')}${op(2000, 0, 'Desde el 2000')}</md-outlined-select>
+        <md-outlined-select name="meta" label="Cartas para ganar">${op(5, 10, '5, partida corta')}${op(7, 10, '7')}${op(10, 10, '10, partida normal')}</md-outlined-select>
+      </div>
+      <md-filled-button type="submit">Crear sala</md-filled-button>
+    </form>`;
   contenedor.replaceChildren(app);
-  app.addEventListener('click', ev => {
-    const a = ev.target.closest('[data-a]')?.dataset.a;
-    if (a === 'aqui') ir('#/aqui');
-    else if (a === 'inicio') ir('#/');
+  const avisar = crearAviso(app);
+  const boton = app.querySelector('[type="submit"]');
+
+  app.querySelector('form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (boton.disabled) return;
+    const valor = nombre => app.querySelector(`[name="${nombre}"]`).value;
+    boton.disabled = true;
+    boton.textContent = 'Creando la sala…';
+    try {
+      const codigo = await crearSala({ juego: 'anio', opciones: { meta: valor('meta'), musica: valor('musica'), epoca: valor('epoca') } });
+      if (montada) ir(`#/sala/${codigo}`);
+    } catch (error) {
+      console.error('No se ha podido crear la sala', error);
+      boton.disabled = false;
+      boton.textContent = 'Crear sala';
+      avisar('No se ha podido crear la sala. Comprueba la conexión y vuelve a intentarlo.');
+    }
   });
+  app.addEventListener('click', ev => {
+    if (ev.target.closest('[data-a="inicio"]')) ir('#/');
+  });
+  return () => { montada = false; };
 }

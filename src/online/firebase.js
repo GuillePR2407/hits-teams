@@ -15,7 +15,8 @@ let sesion = null;
 
 export function iniciarFirebase() {
   if (instancia) return instancia;
-  const emulador = import.meta.env.MODE === 'test';
+  // 'test' son las pruebas; 'emulador', `npm run dev:emulador` para probar las pantallas sin proyecto real.
+  const emulador = import.meta.env.MODE === 'test' || import.meta.env.MODE === 'emulador';
   const app = initializeApp(emulador ? CONFIG_EMULADOR : firebaseConfig);
   const db = getDatabase(app);
   const auth = getAuth(app); // en el navegador la persistencia por defecto ya es local

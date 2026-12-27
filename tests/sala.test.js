@@ -69,3 +69,12 @@ test('equiposDesdeSala cuenta conectados y deja fuera a jugadores sin equipo', (
   // Firebase devuelve null cuando el nodo no existe.
   expect(equiposDesdeSala(null, null)).toEqual([]);
 });
+
+test('sin uid no se es mando ni pantalla, aunque la meta esté vacía', () => {
+  for (const meta of [null, {}, { mandos: { undefined: true, null: true } }]) {
+    for (const uid of [undefined, null, '']) {
+      expect(esMando(meta, uid)).toBe(false);
+      expect(rolEnSala(meta, uid)).toBe('jugador');
+    }
+  }
+});

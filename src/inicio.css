@@ -32,4 +32,8 @@
 .inicio .unirse md-outlined-button { margin-top: 4px; }
 .inicio md-filled-button, .inicio md-filled-tonal-button, .inicio md-outlined-button { min-height: var(--toque); }
 
-.proximamente { grid-template-columns: 1fr; align-content: center; justify-items: start; gap: 24px; max-width: 720px; }
+.crear { grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 24px; max-width: 880px; }
+.crear .volver { margin-inline-start: -12px; }
+.crear form { display: grid; gap: 24px; justify-items: start; width: 100%; }
+.crear .opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; width: 100%; }
+.crear .opciones md-outlined-select { min-width: 0; }

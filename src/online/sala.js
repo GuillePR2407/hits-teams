@@ -13,9 +13,9 @@ export function estadoDeSala(meta, ahora) {
   return ahora - meta.creada > CADUCIDAD_MS ? 'caducada' : 'abierta';
 }
 
-export const esMando = (meta, uid) => meta?.anfitrion === uid || !!meta?.mandos?.[uid];
+export const esMando = (meta, uid) => !!uid && (meta?.anfitrion === uid || !!meta?.mandos?.[uid]);
 
-export const rolEnSala = (meta, uid) => (meta?.anfitrion === uid ? 'pantalla' : 'jugador');
+export const rolEnSala = (meta, uid) => (!!uid && meta?.anfitrion === uid ? 'pantalla' : 'jugador');
 
 // Sin dejar un espacio al final ni medio emoji.
 const recortar = (texto, max) => texto.slice(0, max).replace(/[\uD800-\uDBFF]$/, '').trimEnd();

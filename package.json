@@ -10,7 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:db": "firebase emulators:exec --project demo-hits-teams --only database,auth \"vitest run -c vitest.db.config.js\""
+    "test:db": "firebase emulators:exec --project demo-hits-teams --only database,auth \"vitest run -c vitest.db.config.js\"",
+    "dev:emulador": "vite --mode emulador"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
@@ -21,6 +22,7 @@
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",
     "@material/web": "^2.5.0",
-    "firebase": "^13.5.1"
+    "firebase": "^13.5.1",
+    "qrcode": "^1.5.4"
   }
 }

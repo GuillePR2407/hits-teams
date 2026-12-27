@@ -8,14 +8,15 @@ import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import { aplicarTema } from './tema/tema.js';
 import { arrancarRouter } from './router.js';
-import { montarInicio, montarProximamente } from './inicio.js';
+import { montarInicio, montarCrear } from './inicio.js';
 import { montarAqui } from './local/aqui.js';
+import { montarSala } from './online/vista-sala.js';
 
 aplicarTema();
 arrancarRouter(document.getElementById('app'), {
   inicio: montarInicio,
   aqui: montarAqui,
-  crear: montarProximamente,
-  unirse: montarProximamente,
-  sala: montarProximamente,
+  crear: montarCrear,
+  unirse: montarInicio,
+  sala: montarSala,
 });

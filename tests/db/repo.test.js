@@ -1,0 +1,138 @@
+// repo.js contra los emuladores: `npm run test:db` (necesita Java 21).
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { deleteApp, getApps } from 'firebase/app';
+import { goOffline, goOnline, ref, set } from 'firebase/database';
+import * as anfitrion from '../../src/online/repo.js';
+import { iniciarFirebase, uidActual } from '../../src/online/firebase.js';
+
+// Otro usuario = otra copia de los módulos sobre una app de Firebase con su propio nombre (y sesión).
+async function otroUsuario(nombre) {
+  vi.resetModules();
+  vi.doMock('firebase/app', async () => {
+    const real = await vi.importActual('firebase/app');
+    return { ...real, initializeApp: (config) => real.initializeApp(config, nombre) };
+  });
+  const repo = await import('../../src/online/repo.js');
+  const firebase = await import('../../src/online/firebase.js');
+  vi.doUnmock('firebase/app');
+  return { repo, uid: await firebase.uidActual(), db: firebase.iniciarFirebase().db };
+}
+
+// Espera a que una escucha entregue un valor que cumpla la condición.
+const hasta = (escuchar, cumple) => new Promise((ok) => {
+  const parar = escuchar((v) => {
+    if (!cumple(v)) return;
+    ok(v);
+    queueMicrotask(() => parar());
+  });
+});
+
+let uid;
+let ana;
+let codigo;
+const opciones = { meta: '10', musica: 'todo', epoca: '0' };
+
+beforeAll(async () => {
+  uid = await uidActual();
+  ana = await otroUsuario('ana');
+  codigo = await anfitrion.crearSala({ juego: 'anio', opciones });
+});
+afterAll(() => Promise.all(getApps().map((app) => deleteApp(app))));
+
+describe('repo', () => {
+  test('crearSala da un código de 4 letras y deja meta y privado', async () => {
+    expect(codigo).toMatch(/^[A-HJ-NP-Z]{4}$/);
+    expect(await anfitrion.leerMeta(codigo)).toMatchObject({
+      anfitrion: uid, juego: 'anio', estado: 'espera', opciones: { meta: 10, musica: 'todo', epoca: '0' },
+    });
+    const privado = await anfitrion.leerPrivado(codigo);
+    expect(privado.estado).toBeNull();
+    expect(privado.tokenMando).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await anfitrion.leerMeta('ZZZI')).toBeNull();
+  });
+
+  test('crearSala prueba otro código si el primero está ocupado', async () => {
+    const letra = (l) => (l.charCodeAt(0) - 65 - (l > 'I') - (l > 'O') + 0.5) / 24;
+    const azar = [...codigo].map(letra);
+    const espia = vi.spyOn(Math, 'random').mockImplementation(() => azar.shift() ?? 0.99);
+    const otro = await ana.repo.crearSala({ juego: 'anio', opciones });
+    espia.mockRestore();
+    expect(otro).not.toBe(codigo);
+    expect((await anfitrion.leerMeta(codigo)).anfitrion).toBe(uid);
+  });
+
+  test('las reglas se aplican: un jugador no publica ni lee lo privado', async () => {
+    await expect(ana.repo.publicar(codigo, {})).rejects.toThrow(/permission/i);
+    await expect(ana.repo.leerPrivado(codigo)).rejects.toThrow(/permission/i);
+  });
+
+  test('unirse: el anfitrión lo ve conectado, y la presencia sobrevive a un corte', async () => {
+    await ana.repo.unirse(codigo, '  Ana  ');
+    const escuchar = (cb) => anfitrion.escucharSala(codigo, cb);
+    const sala = await hasta(escuchar, (s) => s.jugadores?.[ana.uid]);
+    expect(sala.jugadores[ana.uid]).toEqual({ nombre: 'Ana', conectado: true });
+    expect(sala.meta.anfitrion).toBe(uid);
+    expect(sala.equipos).toBeNull();
+    expect(sala.publico).toBeNull();
+
+    goOffline(ana.db);
+    await hasta(escuchar, (s) => s.jugadores[ana.uid].conectado === false);
+    goOnline(ana.db);
+    await hasta(escuchar, (s) => s.jugadores[ana.uid].conectado === true);
+  });
+
+  test('nombres repetidos: se numeran, y volver a entrar conserva el propio', async () => {
+    const leo = await otroUsuario('leo');
+    await leo.repo.unirse(codigo, 'ana');
+    await ana.repo.unirse(codigo, 'Ana');
+    const { jugadores } = await hasta((cb) => anfitrion.escucharSala(codigo, cb), (s) => s.jugadores?.[leo.uid]);
+    expect(jugadores[leo.uid].nombre).toBe('ana 2');
+    expect(jugadores[ana.uid].nombre).toBe('Ana');
+  });
+
+  test('equipos, token de mando y publico', async () => {
+    const id = await ana.repo.crearEquipo(codigo, 'Rojos');
+    const id2 = await ana.repo.crearEquipo(codigo, 'rojos');
+    await ana.repo.elegirEquipo(codigo, id);
+    await ana.repo.registrarToken(codigo, 't1');
+    await anfitrion.publicar(codigo, { fase: 'colocar', retos: [] });
+    const sala = await hasta(
+      (cb) => anfitrion.escucharSala(codigo, cb),
+      (s) => s.publico && s.jugadores?.[ana.uid]?.equipo,
+    );
+    expect(sala.equipos).toEqual({ [id]: { nombre: 'Rojos' }, [id2]: { nombre: 'rojos 2' } });
+    expect(sala.jugadores[ana.uid].equipo).toBe(id);
+    expect(sala.publico).toEqual({ fase: 'colocar', retos: [] });
+  });
+
+  test('enviarAccion llega a escucharAcciones en orden, y borrarAccion la quita', async () => {
+    const recibidas = hasta((cb) => anfitrion.escucharAcciones(codigo, cb), (l) => l.length === 2);
+    await ana.repo.enviarAccion(codigo, 'confirmar', { pos: 0 });
+    await ana.repo.enviarAccion(codigo, 'saltar');
+    const [a, b] = await recibidas;
+    expect(a).toMatchObject({ uid: ana.uid, tipo: 'confirmar', datos: { pos: 0 } });
+    expect(a.hora).toEqual(expect.any(Number));
+    expect(b).toMatchObject({ tipo: 'saltar', datos: {} });
+    expect(a.key < b.key).toBe(true);
+
+    await anfitrion.borrarAccion(codigo, a.key);
+    await anfitrion.borrarAccion(codigo, b.key);
+    await hasta((cb) => anfitrion.escucharAcciones(codigo, cb), (l) => l.length === 0);
+  });
+
+  test('guardarPrivado, ponerEstado, anadirMando y expulsar', async () => {
+    const { tokenMando } = await anfitrion.leerPrivado(codigo);
+    await anfitrion.guardarPrivado(codigo, { ronda: 1 });
+    expect(await anfitrion.leerPrivado(codigo)).toEqual({ estado: { ronda: 1 }, tokenMando });
+    await anfitrion.ponerEstado(codigo, 'jugando');
+    await anfitrion.anadirMando(codigo, ana.uid);
+    expect(await anfitrion.leerMeta(codigo)).toMatchObject({ estado: 'jugando', mandos: { [ana.uid]: true } });
+
+    await anfitrion.expulsar(codigo, ana.uid);
+    const sala = await hasta((cb) => anfitrion.escucharSala(codigo, cb), (s) => !s.jugadores?.[ana.uid]);
+    expect(Object.keys(sala.jugadores)).toHaveLength(1);
+    // el expulsado no puede dejar un nodo a medias
+    await expect(set(ref(ana.db, `salas/${codigo}/jugadores/${ana.uid}/conectado`), true)).rejects.toThrow(/permission/i);
+    expect(iniciarFirebase().db).not.toBe(ana.db);
+  });
+});

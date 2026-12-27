@@ -1,0 +1,23 @@
+/* Vistas de sala online. Las medidas de cada contexto están en tema/base.css. */
+.sala-mensaje {
+  max-width: 560px; min-height: 100dvh; margin: 0 auto; padding: 24px 16px;
+  display: grid; align-content: center; justify-items: start; gap: 24px;
+}
+.codigo { font-weight: 800; letter-spacing: .08em; }
+
+.sala-espera { display: grid; justify-items: center; align-content: center; gap: 24px; min-height: 100dvh; text-align: center; }
+/* El código, una ficha por letra: se lee a 3 m y se dicta sin confundirse. */
+.codigo-grande { display: flex; gap: clamp(8px, 1.5vw, 20px); margin: 0; }
+.codigo-grande span {
+  min-width: 1.35em; padding: .2em .1em; border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container);
+}
+/* En móviles estrechos (el anfitrión también puede ser uno) las cuatro fichas tienen que caber. */
+@media (max-width: 480px) { .codigo-grande { font-size: 15vw; } }
+.sala-espera .enlace { overflow-wrap: anywhere; }
+
+.unirse-sala header, .esperando { gap: 12px; }
+.unirse-sala header { display: grid; }
+.unirse-sala form { display: flex; flex-direction: column; flex: 1; gap: 12px; }
+.unirse-sala .fallo { color: var(--md-sys-color-error); }
+.unirse-sala .fallo:empty { display: none; }
