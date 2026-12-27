@@ -2,16 +2,39 @@ name: Desplegar en GitHub Pages
 
 on:
   push:
+    branches: [main, fase-1-salas]
+  pull_request:
     branches: [main]
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
-  desplegar:
+  reglas-db:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run test:db
+
+  desplegar:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.despliegue.outputs.page_url }}
