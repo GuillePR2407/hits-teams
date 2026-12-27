@@ -2,31 +2,40 @@
   "rules": {
     "salas": {
       "$codigo": {
-        ".write": "auth != null && !newData.exists() && data.child('meta/anfitrion').val() === auth.uid",
+        ".write": "auth != null && !newData.exists() && (data.child('meta/anfitrion').val() === auth.uid || !data.child('meta').exists() || data.child('meta/creada').val() < now - 86400000)",
 
         "meta": {
           ".read": "auth != null",
-          ".write": "auth != null && ((!data.exists() && newData.child('anfitrion').val() === auth.uid) || data.child('anfitrion').val() === auth.uid)",
+          ".write": "auth != null && (data.child('anfitrion').val() === auth.uid || (newData.child('anfitrion').val() === auth.uid && (!data.exists() || data.child('creada').val() < now - 86400000) && !newData.parent().parent().parent().child('privado/' + $codigo).exists() && !newData.parent().child('publico').exists() && !newData.parent().child('equipos').exists() && !newData.parent().child('jugadores').exists() && !newData.parent().child('solicitudes').exists() && !newData.parent().child('acciones').exists()))",
           ".validate": "newData.hasChildren(['anfitrion', 'creada'])",
           "anfitrion": { ".validate": "newData.val() === auth.uid" },
           "creada": { ".validate": "newData.isNumber() && newData.val() <= now" },
-          "estado": { ".validate": "newData.isString() && newData.val().length <= 16" },
-          "juego": { ".validate": "newData.isString() && newData.val().length <= 16" },
+          "estado": { ".validate": "newData.val() === 'espera' || newData.val() === 'jugando' || newData.val() === 'final'" },
+          "juego": { ".validate": "newData.isString() && newData.val().length <= 20" },
           "mandos": {
-            "$uid": { ".validate": "newData.isBoolean()" }
-          }
+            ".validate": "newData.hasChildren()",
+            "$uid": { ".validate": "newData.val() === true" }
+          },
+          "opciones": {
+            ".validate": "newData.hasChildren()",
+            "meta": { ".validate": "newData.isNumber()" },
+            "musica": { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "epoca": { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "$otro": { ".validate": "newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 20)" }
+          },
+          "$otro": { ".validate": false }
         },
 
         "publico": {
           ".read": "auth != null",
           ".write": "auth != null && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid",
-          ".validate": "newData.isString()"
+          ".validate": "newData.isString() && newData.val().length < 100000"
         },
 
         "equipos": {
           ".read": "auth != null",
           "$equipoId": {
-            ".write": "auth != null && root.child('salas/' + $codigo + '/meta').exists() && (!data.exists() || root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid)",
+            ".write": "auth != null && ((!data.exists() && root.child('salas/' + $codigo + '/meta/creada').val() > now - 86400000) || root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid)",
             ".validate": "newData.hasChildren(['nombre'])",
             "nombre": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
             "$otro": { ".validate": false }
@@ -61,8 +70,16 @@
             ".validate": "newData.hasChildren(['uid', 'tipo', 'hora'])",
             "uid": { ".validate": "newData.val() === auth.uid" },
             "tipo": { ".validate": "newData.isString() && newData.val().length <= 32" },
-            "datos": { ".validate": true },
-            "hora": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "datos": {
+              ".validate": "newData.hasChildren()",
+              "pos": { ".validate": "newData.isNumber()" },
+              "acierto": { ".validate": "newData.isBoolean()" },
+              "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
+              "comoEquipo": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              // Un campo nuevo de una acción (p. ej. "texto" en la fase 2) se añade aquí, con su tope.
+              "$otro": { ".validate": false }
+            },
+            "hora": { ".validate": "newData.val() === now" },
             "$otro": { ".validate": false }
           }
         }
@@ -72,7 +89,7 @@
     "privado": {
       "$codigo": {
         ".read": "auth != null && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid",
-        ".write": "auth != null && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid",
+        ".write": "auth != null && (root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid || (!newData.exists() && (!root.child('salas/' + $codigo + '/meta').exists() || root.child('salas/' + $codigo + '/meta/creada').val() < now - 86400000)))",
         "estado": { ".validate": "newData.isString()" },
         "tokenMando": { ".validate": "newData.isString() && newData.val().length <= 64" },
         "$otro": { ".validate": false }
@@ -83,6 +100,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren()",
         "$codigo": { ".validate": "newData.isNumber()" }
       }
     }

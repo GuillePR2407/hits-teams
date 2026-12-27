@@ -192,3 +192,111 @@ test('anfitriones/{uid} solo lo lee y escribe ese uid', async () => {
   await assertFails(get(ref(como(ANA), `anfitriones/${HOST}`)));
   await assertFails(set(ref(como(ANA), `anfitriones/${HOST}/WXYZ`), Date.now()));
 });
+
+const enviar = (extra) => set(push(ref(como(ANA), `salas/${C}/acciones`)), { ...accion(ANA), ...extra });
+
+test('datos de una acción: solo los campos previstos', async () => {
+  await sala();
+  await assertSucceeds(enviar({ datos: { pos: 2 } }));
+  await assertSucceeds(enviar({ datos: { acierto: true, uid: LEO, comoEquipo: 'e1' } }));
+  await assertFails(enviar({ datos: { pos: 2, basura: 'x' } }));
+  await assertFails(enviar({ datos: 'x'.repeat(1000) }));
+  await assertFails(enviar({ datos: { pos: 'x'.repeat(1000) } }));
+  await assertFails(enviar({ datos: { acierto: 'si' } }));
+  await assertFails(enviar({ datos: { uid: 'x'.repeat(129) } }));
+  await assertFails(enviar({ datos: { comoEquipo: 'x'.repeat(41) } }));
+});
+
+test('la hora de una acción es la del servidor', async () => {
+  await sala();
+  await assertFails(enviar({ hora: 1 }));
+  await assertSucceeds(enviar({ hora: serverTimestamp() }));
+});
+
+test('meta solo admite los campos y valores previstos', async () => {
+  const nodo = ref(como(HOST), `salas/${C}/meta`);
+  const opciones = { meta: 10, musica: 'todo', epoca: '0', respuesta: 'escrita', rapido: true, rondas: 3 };
+  await assertSucceeds(set(nodo, meta({ opciones })));
+  for (const estado of ['jugando', 'final', 'espera']) {
+    await assertSucceeds(set(ref(como(HOST), `salas/${C}/meta/estado`), estado));
+  }
+  const malos = {
+    estado: 'otro',
+    juego: 'x'.repeat(21),
+    basura: 'x',
+    'mandos/ana': false,
+    mandos: 'x'.repeat(100),
+    opciones: 'x'.repeat(100),
+    'opciones/meta': '10',
+    'opciones/musica': 'x'.repeat(21),
+    'opciones/epoca': 'x'.repeat(21),
+    'opciones/nueva': 'x'.repeat(21),
+    'opciones/honda': { a: 1 },
+  };
+  for (const [campo, valor] of Object.entries(malos)) {
+    await assertFails(set(ref(como(HOST), `salas/${C}/meta/${campo}`), valor));
+  }
+});
+
+test('publico tiene un tamaño máximo', async () => {
+  await sala();
+  const nodo = ref(como(HOST), `salas/${C}/publico`);
+  await assertSucceeds(set(nodo, 'x'.repeat(99999)));
+  await assertFails(set(nodo, 'x'.repeat(100000)));
+});
+
+const caducada = () => Date.now() - DIA - 60000;
+const nueva = () => meta({ anfitrion: LEO, creada: serverTimestamp() });
+
+test('una sala vigente no se borra ni se ocupa', async () => {
+  await sala();
+  await sembrar({ [`privado/${C}/tokenMando`]: 't1' });
+  await assertFails(remove(ref(como(LEO), `salas/${C}`)));
+  await assertFails(remove(ref(como(LEO), `privado/${C}`)));
+  await assertFails(update(ref(como(LEO)), { [`salas/${C}/meta`]: nueva(), [`privado/${C}`]: null }));
+});
+
+test('un código caducado se reutiliza sin ver lo que dejó el anterior', async () => {
+  await sala({ creada: caducada() });
+  await sembrar({
+    [`privado/${C}/tokenMando`]: 't1',
+    [`salas/${C}/equipos/e1`]: { nombre: 'Rojos' },
+  });
+  // ni ocupando meta por encima, ni borrando solo lo privado
+  await assertFails(set(ref(como(LEO), `salas/${C}/meta`), nueva()));
+  await assertFails(update(ref(como(LEO)), { [`salas/${C}/meta`]: nueva(), [`privado/${C}`]: null }));
+  await assertFails(get(ref(como(LEO), `privado/${C}`)));
+  await assertSucceeds(update(ref(como(LEO)), { [`salas/${C}`]: null, [`privado/${C}`]: null }));
+  await assertSucceeds(set(ref(como(LEO), `salas/${C}/meta`), nueva()));
+  await assertSucceeds(get(ref(como(LEO), `privado/${C}`)));
+});
+
+test('un código caducado y sin restos se ocupa directamente', async () => {
+  await sala({ creada: caducada() });
+  await assertSucceeds(set(ref(como(LEO), `salas/${C}/meta`), nueva()));
+});
+
+test('lo privado que quedó sin meta no lo hereda quien cree la sala', async () => {
+  await sembrar({ [`privado/${C}/tokenMando`]: 't1' });
+  await assertFails(set(ref(como(LEO), `salas/${C}/meta`), nueva()));
+  await assertSucceeds(remove(ref(como(LEO), `privado/${C}`)));
+  await assertSucceeds(set(ref(como(LEO), `salas/${C}/meta`), nueva()));
+});
+
+test('en una sala caducada no se crean equipos', async () => {
+  await sala({ creada: caducada() });
+  await assertFails(set(ref(como(ANA), `salas/${C}/equipos/e1`), { nombre: 'Rojos' }));
+});
+
+test('un mando no escribe publico ni privado', async () => {
+  await sala({ mandos: { [ANA]: true } });
+  await assertFails(set(ref(como(ANA), `salas/${C}/publico`), '{}'));
+  await assertFails(set(ref(como(ANA), `privado/${C}/estado`), '{}'));
+  await assertFails(get(ref(como(ANA), `privado/${C}`)));
+});
+
+test('anfitriones/{uid} no admite un valor suelto', async () => {
+  await assertFails(set(ref(como(HOST), `anfitriones/${HOST}`), 'x'.repeat(100)));
+  await assertSucceeds(set(ref(como(HOST), `anfitriones/${HOST}`), { [C]: 1 }));
+  await assertSucceeds(remove(ref(como(HOST), `anfitriones/${HOST}`)));
+});
