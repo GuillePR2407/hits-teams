@@ -1,20 +1,17 @@
 import * as R from '../juego-anio/reglas.js';
 import { CANCIONES } from '../juego-anio/canciones.js';
+import { esc, url, crearAviso } from '../ui/html.js';
+import { color, decada, htmlLinea, htmlMarcador, nombreHueco } from '../ui/linea.js';
 import './estilo.css';
 
 export function montarAqui(contenedor) {
   const app = document.createElement('main');
-  const aviso = document.createElement('div');
-  aviso.id = 'aviso';
-  aviso.setAttribute('role', 'status');
-  aviso.setAttribute('aria-live', 'polite');
   const audio = document.createElement('audio');
   audio.preload = 'auto';
-  contenedor.replaceChildren(app, aviso, audio);
+  contenedor.replaceChildren(app, audio);
+  const avisar = crearAviso(contenedor);
 
   const GUARDADO = 'hits-por-equipos';
-  const COLORES = ['#ff8a5c', '#5fd6b4', '#ff9fd0', '#8fd0ff', '#d6e35a', '#cfa8ff'];
-  const DECADAS = { 1950: '#e8c39e', 1960: '#ffb05c', 1970: '#f7d154', 1980: '#ff93b8', 1990: '#7fdcc0', 2000: '#8cc8ff', 2010: '#c5b0ff', 2020: '#c9e265' };
   const MIN_EQUIPOS = 2;
   const MAX_EQUIPOS = 6;
 
@@ -25,17 +22,6 @@ export function montarAqui(contenedor) {
   let cargando = false;
 
   /* ---------- utilidades ---------- */
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const url = s => /^https:\/\//.test(s || '') ? esc(s) : '';
-  const color = i => `--color:${COLORES[i]}`;
-  const decada = y => `--decada:${DECADAS[Math.floor(y / 10) * 10] || '#fff'}`;
-  let avisoT;
-  function avisar(texto) {
-    aviso.textContent = texto;
-    aviso.classList.add('visible');
-    clearTimeout(avisoT);
-    avisoT = setTimeout(() => aviso.classList.remove('visible'), 4000);
-  }
   function guardar() {
     try {
       localStorage.setItem(GUARDADO, JSON.stringify({ config, g }));
@@ -95,33 +81,7 @@ export function montarAqui(contenedor) {
   ['play', 'pause', 'ended', 'timeupdate', 'emptied'].forEach(ev => audio.addEventListener(ev, pintarAudio));
 
   /* ---------- trozos de pantalla ---------- */
-  const htmlFichas = n => `<span class="fichas" role="img" aria-label="${n} fichas">${Array.from({ length: R.MAX_FICHAS }, (_, i) => `<i class="ficha ${i < n ? 'llena' : ''}"></i>`).join('')}</span>`;
-
-  const htmlMarcador = () => `<ul class="marcador" aria-label="Marcador">${g.equipos.map((e, i) => `
-    <li class="${i === g.turno ? 'activo' : ''}" style="${color(i)}" ${i === g.turno ? 'aria-current="true"' : ''}>
-      <b>${esc(e.nombre)}</b><span class="datos"><span>${e.linea.length}/${g.meta}</span>${htmlFichas(e.fichas)}</span></li>`).join('')}</ul>`;
-
-  const htmlCarta = (c, nueva) => `<div class="carta ${nueva ? 'nueva' : ''}" style="${decada(c.year)}">
-    <span class="anio">${c.year}</span><small><b>${esc(c.title)}</b>${esc(c.artist)}</small></div>`;
-
   const htmlDisco = () => `<button class="disco" data-a="audio" style="${color(g.turno)}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></span></button>`;
-
-  function nombreHueco(linea, i) {
-    if (i === 0) return `Antes de ${linea[0].year}`;
-    if (i === linea.length) return `Después de ${linea[i - 1].year}`;
-    return `Entre ${linea[i - 1].year} y ${linea[i].year}`;
-  }
-
-  // hueco(i) devuelve el HTML del hueco i; sin ella solo se ven las cartas.
-  function htmlLinea(linea, hueco, nueva) {
-    const items = [];
-    linea.forEach((c, i) => {
-      if (hueco) items.push(hueco(i));
-      items.push(htmlCarta(c, c === nueva));
-    });
-    if (hueco) items.push(hueco(linea.length));
-    return `<ol class="linea">${items.map(x => `<li>${x}</li>`).join('')}</ol>`;
-  }
 
   /* ---------- pantallas ---------- */
   function pantallaInicio() {
@@ -156,7 +116,7 @@ export function montarAqui(contenedor) {
   function pantallaColocar() {
     const e = R.activo(g);
     const hueco = i => `<button class="hueco ${i === elegido ? 'elegido' : ''}" style="${color(g.turno)}" data-a="hueco" data-i="${i}" aria-pressed="${i === elegido}" aria-label="${nombreHueco(e.linea, i)}">${i === elegido ? '?' : '+'}</button>`;
-    app.innerHTML = `${htmlMarcador()}
+    app.innerHTML = `${htmlMarcador(g)}
       <section class="escucha">${htmlDisco()}<div class="texto"><h2>Turno de ${esc(e.nombre)}</h2>
         <div class="progreso"><i></i></div>
         <p class="nota">Tocad el disco para escuchar.</p></div></section>
@@ -178,7 +138,7 @@ export function montarAqui(contenedor) {
     };
     const pueden = g.equipos.map((x, i) => i).filter(i => i !== g.turno && g.equipos[i].fichas > 0 && !g.retos.some(r => r.equipo === i));
     const libres = e.linea.length + 1 - 1 - g.retos.length;
-    app.innerHTML = `${htmlMarcador()}
+    app.innerHTML = `${htmlMarcador(g)}
       <section class="escucha">${htmlDisco()}<div class="texto"><h2>¿Alguien reta a ${esc(e.nombre)}?</h2>
         <div class="progreso"><i></i></div>
         <p class="nota">${esc(e.nombre)}: decid ahora título y artista si los sabéis.</p></div></section>
@@ -200,7 +160,7 @@ export function montarAqui(contenedor) {
       fallo: 'No era ahí. Nadie se lleva la carta.',
     }[res.tipo];
     const dueno = g.equipos[res.equipo ?? g.turno];
-    app.innerHTML = `${htmlMarcador()}
+    app.innerHTML = `${htmlMarcador(g)}
       <section class="revelada">${url(c.portada) ? `<img src="${url(c.portada)}" alt="">` : ''}
         <div class="texto"><span class="grande" style="${decada(c.year)}">${c.year}</span>
           <p class="tema">${esc(c.title)}<br>${esc(c.artist)}</p>
