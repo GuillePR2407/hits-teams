@@ -1,0 +1,150 @@
+# año | título | artista | idioma (int = internacional, es = en español o de España/Latinoamérica)
+# El año es el del lanzamiento original, no el de la remasterización.
+1957|Jailhouse Rock|Elvis Presley|int
+1958|Johnny B. Goode|Chuck Berry|int
+1961|Stand by Me|Ben E. King|int
+1963|She Loves You|The Beatles|int
+1965|(I Can't Get No) Satisfaction|The Rolling Stones|int
+1965|Help!|The Beatles|int
+1966|Good Vibrations|The Beach Boys|int
+1967|Respect|Aretha Franklin|int
+1967|Light My Fire|The Doors|int
+1968|Hey Jude|The Beatles|int
+1969|Bad Moon Rising|Creedence Clearwater Revival|int
+1969|I Want You Back|The Jackson 5|int
+1971|Imagine|John Lennon|int
+1971|Stairway to Heaven|Led Zeppelin|int
+1972|Superstition|Stevie Wonder|int
+1973|Money|Pink Floyd|int
+1974|Waterloo|ABBA|int
+1975|Bohemian Rhapsody|Queen|int
+1976|Dancing Queen|ABBA|int
+1977|Stayin' Alive|Bee Gees|int
+1978|I Will Survive|Gloria Gaynor|int
+1978|Y.M.C.A.|Village People|int
+1979|Don't Stop 'Til You Get Enough|Michael Jackson|int
+1979|Video Killed the Radio Star|The Buggles|int
+1979|Highway to Hell|AC/DC|int
+1980|Call Me|Blondie|int
+1980|Back in Black|AC/DC|int
+1981|Don't Stop Believin'|Journey|int
+1982|Eye of the Tiger|Survivor|int
+1982|Africa|Toto|int
+1983|Girls Just Want to Have Fun|Cyndi Lauper|int
+1983|Every Breath You Take|The Police|int
+1983|Sweet Dreams (Are Made of This)|Eurythmics|int
+1984|Wake Me Up Before You Go-Go|Wham!|int
+1984|When Doves Cry|Prince|int
+1985|Take On Me|a-ha|int
+1985|Everybody Wants to Rule the World|Tears for Fears|int
+1985|Don't You (Forget About Me)|Simple Minds|int
+1986|Livin' on a Prayer|Bon Jovi|int
+1986|The Final Countdown|Europe|int
+1987|Never Gonna Give You Up|Rick Astley|int
+1987|I Wanna Dance with Somebody|Whitney Houston|int
+1987|Sweet Child O' Mine|Guns N' Roses|int
+1988|Fast Car|Tracy Chapman|int
+1989|Like a Prayer|Madonna|int
+1990|U Can't Touch This|MC Hammer|int
+1991|Smells Like Teen Spirit|Nirvana|int
+1991|Losing My Religion|R.E.M.|int
+1992|I Will Always Love You|Whitney Houston|int
+1992|Rhythm Is a Dancer|Snap!|int
+1993|What Is Love|Haddaway|int
+1994|Zombie|The Cranberries|int
+1995|Wonderwall|Oasis|int
+1995|Gangsta's Paradise|Coolio|int
+1996|Wannabe|Spice Girls|int
+1997|Barbie Girl|Aqua|int
+1997|Torn|Natalie Imbruglia|int
+1998|Believe|Cher|int
+1998|...Baby One More Time|Britney Spears|int
+1999|I Want It That Way|Backstreet Boys|int
+2000|It's My Life|Bon Jovi|int
+2001|Can't Get You Out of My Head|Kylie Minogue|int
+2002|Lose Yourself|Eminem|int
+2003|Crazy in Love|Beyoncé|int
+2003|Seven Nation Army|The White Stripes|int
+2003|Hey Ya!|OutKast|int
+2004|Take Me Out|Franz Ferdinand|int
+2005|Feel Good Inc.|Gorillaz|int
+2006|Crazy|Gnarls Barkley|int
+2006|Rehab|Amy Winehouse|int
+2007|Umbrella|Rihanna|int
+2008|Viva la Vida|Coldplay|int
+2008|Poker Face|Lady Gaga|int
+2008|Single Ladies|Beyoncé|int
+2009|I Gotta Feeling|Black Eyed Peas|int
+2010|Rolling in the Deep|Adele|int
+2010|Firework|Katy Perry|int
+2011|Party Rock Anthem|LMFAO|int
+2011|Somebody That I Used to Know|Gotye|int
+2012|Gangnam Style|PSY|int
+2013|Wake Me Up|Avicii|int
+2013|Get Lucky|Daft Punk|int
+2013|Happy|Pharrell Williams|int
+2014|Uptown Funk|Mark Ronson|int
+2014|Shake It Off|Taylor Swift|int
+2015|Hello|Adele|int
+2015|Sorry|Justin Bieber|int
+2016|Cheap Thrills|Sia|int
+2017|Shape of You|Ed Sheeran|int
+2017|Believer|Imagine Dragons|int
+2018|Shallow|Lady Gaga|int
+2019|bad guy|Billie Eilish|int
+2019|Blinding Lights|The Weeknd|int
+2019|Dance Monkey|Tones And I|int
+2020|Levitating|Dua Lipa|int
+2021|good 4 u|Olivia Rodrigo|int
+2022|As It Was|Harry Styles|int
+2023|Flowers|Miley Cyrus|int
+2024|Espresso|Sabrina Carpenter|int
+2024|APT.|ROSÉ|int
+1966|Black Is Black|Los Bravos|es
+1968|La, la, la|Massiel|es
+1971|Mediterráneo|Joan Manuel Serrat|es
+1972|Libre|Nino Bravo|es
+1973|Eres tú|Mocedades|es
+1975|Un ramito de violetas|Cecilia|es
+1980|Chica de ayer|Nacha Pop|es
+1982|Me colé en una fiesta|Mecano|es
+1984|Escuela de calor|Radio Futura|es
+1984|Ni tú ni nadie|Alaska y Dinarama|es
+1985|Devuélveme a mi chica|Hombres G|es
+1986|A quién le importa|Alaska y Dinarama|es
+1987|La bamba|Los Lobos|es
+1987|Camino Soria|Gabinete Caligari|es
+1988|Mujer contra mujer|Mecano|es
+1989|Lambada|Kaoma|es
+1990|Entre dos tierras|Héroes del Silencio|es
+1991|20 de abril|Celtas Cortos|es
+1993|Macarena|Los del Río|es
+1995|Estoy aquí|Shakira|es
+1996|El talismán|Rosana|es
+1997|Corazón partío|Alejandro Sanz|es
+1998|El 28|La Oreja de Van Gogh|es
+1999|Livin' la Vida Loca|Ricky Martin|es
+1999|La raja de tu falda|Estopa|es
+2001|Me gustas tú|Manu Chao|es
+2002|Aserejé|Las Ketchup|es
+2002|A Dios le pido|Juanes|es
+2002|Ave María|David Bisbal|es
+2003|Rosas|La Oreja de Van Gogh|es
+2004|La camisa negra|Juanes|es
+2004|Gasolina|Daddy Yankee|es
+2004|Malo|Bebe|es
+2005|La tortura|Shakira|es
+2005|Zapatillas|El Canto del Loco|es
+2010|Waka Waka|Shakira|es
+2010|Danza Kuduro|Don Omar|es
+2010|Solamente tú|Pablo Alborán|es
+2014|Bailando|Enrique Iglesias|es
+2017|Despacito|Luis Fonsi|es
+2017|Mi gente|J Balvin|es
+2018|Malamente|ROSALÍA|es
+2018|Lo malo|Aitana|es
+2019|Con altura|ROSALÍA|es
+2022|Ojitos Lindos|Bad Bunny|es
+2022|SloMo|Chanel|es
+2020|La noche de anoche|Bad Bunny|es
+2023|Shakira: Bzrp Music Sessions, Vol. 53|Bizarrap|es
