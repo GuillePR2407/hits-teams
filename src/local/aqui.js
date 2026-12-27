@@ -1,6 +1,6 @@
 import * as R from '../juego-anio/reglas.js';
 import { CANCIONES } from '../juego-anio/canciones.js';
-import { esc, url, crearAviso } from '../ui/html.js';
+import { esc, url, crearAviso, enviarConEnter, enfocar } from '../ui/html.js';
 import { intentarReproducir } from '../ui/audio.js';
 import { color, decada, htmlLinea, htmlMarcador, nombreHueco } from '../ui/linea.js';
 import { ir } from '../router.js';
@@ -272,7 +272,7 @@ export function montarAqui(contenedor) {
     guardar();
     pintar();
     // Al repintar se pierde el foco: se devuelve al mismo control para quien usa teclado.
-    [...app.querySelectorAll(`[data-a="${a}"]`)].find(x => x.dataset.i === i)?.focus({ preventScroll: true });
+    enfocar([...app.querySelectorAll(`[data-a="${a}"]`)].find(x => x.dataset.i === i));
   });
   app.addEventListener('input', ev => {
     const t = ev.target;
@@ -281,6 +281,7 @@ export function montarAqui(contenedor) {
     guardar();
   });
   app.addEventListener('submit', ev => { ev.preventDefault(); empezar(); });
+  enviarConEnter(app);
 
   /* ---------- arranque ---------- */
   const previo = leer();

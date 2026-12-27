@@ -1,4 +1,4 @@
-import { esc } from './ui/html.js';
+import { esc, enviarConEnter } from './ui/html.js';
 import { decada } from './ui/linea.js';
 import { ir } from './router.js';
 import './inicio.css';
@@ -37,6 +37,7 @@ export function montarInicio(contenedor) {
     campo.value = campo.value.toUpperCase().replace(/[^A-Z]/g, '');
     campo.error = false;
   });
+  enviarConEnter(app);
   app.querySelector('.unirse').addEventListener('submit', ev => {
     ev.preventDefault();
     if (/^[A-Z]{4}$/.test(campo.value)) return ir(`#/sala/${campo.value}`);
