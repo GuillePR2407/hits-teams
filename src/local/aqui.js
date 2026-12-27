@@ -245,7 +245,7 @@ export function montarAqui(contenedor) {
       const canciones = await cargarCanciones(lista);
       if (canciones.length < hacenFalta) return faltan(canciones.length);
       config.nombres = nombres;
-      g = R.crear({ equipos: nombres.map(nombre => ({ nombre })), meta: config.meta, canciones });
+      g = R.crear({ equipos: nombres.map((nombre, i) => ({ id: `e${i}`, nombre })), meta: config.meta, canciones });
       elegido = retador = null;
       enInicio = false;
       prepararAudio();

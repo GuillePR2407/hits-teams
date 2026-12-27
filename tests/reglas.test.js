@@ -47,24 +47,76 @@ test('comprar y saltar', () => {
   assert(!R.saltar(g));
 });
 
+const cartas = n => Array.from({ length: n }, (_, i) => c(1957 + (i % 68), i));
+const dosEquipos = () => R.crear({ equipos: [{ id: 'a', nombre: 'A' }, { id: 'b', nombre: 'B' }], meta: 5, canciones: cartas(30) });
+
+test('pasarTurno avanza al siguiente equipo y conserva la carta', () => {
+  const g = dosEquipos();
+  const carta = g.carta;
+  assert.strictEqual(R.pasarTurno(g), true);
+  assert.strictEqual(g.turno, 1);
+  assert.strictEqual(g.carta, carta);
+  assert.strictEqual(g.fase, 'colocar');
+  assert.strictEqual(R.pasarTurno(g), true);
+  assert.strictEqual(g.turno, 0);
+  assert.strictEqual(g.ronda, 2);
+});
+
+test('pasarTurno solo en fase colocar', () => {
+  const g = dosEquipos();
+  R.confirmar(g, 0);
+  assert.strictEqual(g.fase, 'retos');
+  assert.strictEqual(R.pasarTurno(g), false);
+  assert.strictEqual(g.turno, 0);
+});
+
+test('anadirEquipo da línea con 1 carta y fichas iniciales; rechaza id repetido y fase final', () => {
+  const g = dosEquipos();
+  assert.strictEqual(R.anadirEquipo(g, { id: 'c', nombre: 'C' }), true);
+  const nuevo = g.equipos[2];
+  assert.deepStrictEqual([nuevo.id, nuevo.nombre, nuevo.linea.length, nuevo.fichas], ['c', 'C', 1, 2]);
+  assert.strictEqual(g.turno, 0);
+  assert.strictEqual(R.anadirEquipo(g, { id: 'a', nombre: 'Otra' }), false);
+  g.fase = 'final';
+  assert.strictEqual(R.anadirEquipo(g, { id: 'd', nombre: 'D' }), false);
+  assert.strictEqual(g.equipos.length, 3);
+});
+
+test('anadirEquipo se rechaza si las cartas podrían agotarse', () => {
+  // 15 cartas y meta 5: bastan para 3 equipos (3 × 4 + 1 = 13), no para 4 (17).
+  const g = R.crear({ equipos: [{ id: 'a', nombre: 'A' }, { id: 'b', nombre: 'B' }], meta: 5, canciones: cartas(15) });
+  assert.strictEqual(R.anadirEquipo(g, { id: 'c', nombre: 'C' }), true);
+  assert.strictEqual(R.anadirEquipo(g, { id: 'd', nombre: 'D' }), false);
+  assert.strictEqual(g.equipos.length, 3);
+});
+
+test('indiceEquipo', () => {
+  const g = dosEquipos();
+  assert.strictEqual(R.indiceEquipo(g, 'b'), 1);
+  assert.strictEqual(R.indiceEquipo(g, 'z'), -1);
+});
+
 // Líneas siempre ordenadas, no se pierden ni duplican cartas, siempre termina.
 test('3000 partidas al azar terminan sin perder cartas', () => {
   const N = 3000;
   for (let n = 0; n < N; n++) {
     const eq = 2 + n % 5, meta = [5, 7, 10][n % 3];
     const total = R.cartasNecesarias(eq, meta);
-    const g = R.crear({ equipos: Array.from({ length: eq }, (_, i) => ({ nombre: `E${i}` })), meta, canciones: Array.from({ length: total }, (_, i) => c(1957 + Math.floor(Math.random() * 68), i)) });
+    const g = R.crear({ equipos: Array.from({ length: eq }, (_, i) => ({ id: `e${i}`, nombre: `E${i}` })), meta, canciones: Array.from({ length: total }, (_, i) => c(1957 + Math.floor(Math.random() * 68), i)) });
     const r = k => Math.floor(Math.random() * k);
     let pasos = 0;
     while (g.fase !== 'final') {
       assert(++pasos < 20000, 'partida infinita');
       assert(g.carta, 'sin carta');
+      // Hasta 6 equipos, como en la pantalla de inicio.
+      if (Math.random() < 0.05 && g.equipos.length < 6) R.anadirEquipo(g, { id: `e${g.equipos.length}`, nombre: 'tarde' });
+      if (Math.random() < 0.05) R.pasarTurno(g);
       if (Math.random() < 0.1) R.saltar(g);
       if (Math.random() < 0.3) R.comprar(g);
       if (g.fase === 'final') break;
       R.confirmar(g, r(R.activo(g).linea.length + 1));
       if (g.fase === 'retos') {
-        for (let i = 0; i < eq; i++) if (Math.random() < 0.4) R.retar(g, i, r(R.activo(g).linea.length + 1));
+        for (let i = 0; i < g.equipos.length; i++) if (Math.random() < 0.4) R.retar(g, i, r(R.activo(g).linea.length + 1));
         R.revelar(g);
       }
       const ids = new Set([...g.mazo, ...g.descartes, ...g.equipos.flatMap(e => e.linea), g.carta].map(x => x.id));

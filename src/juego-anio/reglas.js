@@ -35,9 +35,11 @@ function robarCarta(g) {
   return g.mazo.pop() || null;
 }
 
+const equipoNuevo = e => ({ ...e, fichas: FICHAS_INICIALES, linea: [] });
+
 export function crear({ equipos, meta, canciones }, azar) {
   const g = {
-    equipos: equipos.map(e => ({ ...e, fichas: FICHAS_INICIALES, linea: [] })),
+    equipos: equipos.map(equipoNuevo),
     meta, mazo: barajar(canciones, azar), descartes: [],
     turno: 0, ronda: 1, fase: 'colocar', carta: null,
     pos: null, retos: [], resultado: null, ganador: null,
@@ -48,6 +50,32 @@ export function crear({ equipos, meta, canciones }, azar) {
 }
 
 export const activo = g => g.equipos[g.turno];
+
+export const indiceEquipo = (g, id) => g.equipos.findIndex(e => e.id === id);
+
+export function anadirEquipo(g, { id, nombre }) {
+  if (g.fase === 'final' || indiceEquipo(g, id) >= 0) return false;
+  // Antes de ganar, cada línea tiene como mucho meta - 1 cartas; además tiene que quedar una para sonar.
+  // El Set evita contar dos veces la carta ya revelada.
+  const cartas = new Set([...g.mazo, ...g.descartes, ...g.equipos.flatMap(e => e.linea), g.carta]).size;
+  if (cartas < (g.equipos.length + 1) * (g.meta - 1) + 1) return false;
+  const equipo = equipoNuevo({ id, nombre });
+  equipo.linea.push(robarCarta(g));
+  g.equipos.push(equipo);
+  return true;
+}
+
+function avanzarTurno(g) {
+  g.turno = (g.turno + 1) % g.equipos.length;
+  if (g.turno === 0) g.ronda++;
+}
+
+export function pasarTurno(g) {
+  if (g.fase !== 'colocar') return false;
+  avanzarTurno(g);
+  g.pos = null;
+  return true;
+}
 
 export function saltar(g) {
   if (g.fase !== 'colocar' || activo(g).fichas < 1) return false;
@@ -110,8 +138,7 @@ export function siguiente(g, nombreAcertado) {
   const e = activo(g);
   if (nombreAcertado) e.fichas = Math.min(MAX_FICHAS, e.fichas + 1);
   if (comprobarGanador(g)) return true;
-  g.turno = (g.turno + 1) % g.equipos.length;
-  if (g.turno === 0) g.ronda++;
+  avanzarTurno(g);
   Object.assign(g, { fase: 'colocar', pos: null, retos: [], resultado: null, carta: robarCarta(g) });
   return true;
 }
