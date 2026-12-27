@@ -2,7 +2,7 @@
 import { esc } from '../ui/html.js';
 import { ir } from '../router.js';
 import { uidActual } from './firebase.js';
-import { ahoraServidor, escucharSala, leerMeta, unirse } from './repo.js';
+import { ahoraServidor, escucharSala, leerMeta, salir, unirse } from './repo.js';
 import { estadoDeSala, rolEnSala } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import './online.css';
@@ -92,7 +92,7 @@ export function montarSala(contenedor, { codigo: c }) {
       if (nombre) unirse(c, nombre).catch((e) => console.error('No se ha podido marcar la presencia', e));
       sala = datos;
       actualizar();
-    });
+    }, () => { if (montada) pintarError('fallo'); });
   }
 
   async function abrir() {
@@ -114,5 +114,6 @@ export function montarSala(contenedor, { codigo: c }) {
   return () => {
     montada = false;
     soltar?.();
+    salir(c).catch((e) => console.error('No se ha podido liberar la presencia', e));
   };
 }

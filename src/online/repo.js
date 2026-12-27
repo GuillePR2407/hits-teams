@@ -31,6 +31,8 @@ export async function crearSala({ juego, opciones }) {
     estado: 'espera',
     creada: serverTimestamp(),
   };
+  // Antes de escribir nada: si no se puede generar (sin https), no queda una sala huérfana.
+  const tokenMando = crypto.randomUUID();
   let ultimoError = new Error('No queda ningún código de sala libre');
   for (let intento = 0; intento < INTENTOS; intento++) {
     const c = generarCodigo();
@@ -44,7 +46,7 @@ export async function crearSala({ juego, opciones }) {
       continue;
     }
     // Escrituras separadas y en este orden: las reglas de privado miran la meta ya guardada.
-    await set(nodo(`privado/${c}`), { tokenMando: crypto.randomUUID() });
+    await set(nodo(`privado/${c}`), { tokenMando });
     await set(nodo(`anfitriones/${uid}/${c}`), serverTimestamp());
     return c;
   }
@@ -59,34 +61,54 @@ export async function ahoraServidor() {
   return Date.now() + desfase;
 }
 
-// Una escucha de presencia por sala.
+// Presencia: la visita en curso a cada sala. salir() la quita, y lo que siga en vuelo de esa visita
+// ya no registra nada.
 const presencias = new Map();
 
 // Al cortarse la conexión el servidor pone conectado a false; al volver hay que marcarlo otra vez.
-async function marcarPresencia(c, uid) {
-  const conectado = enSala(c, `jugadores/${uid}/conectado`);
+async function marcarPresencia(c, visita) {
+  const vigente = () => presencias.get(c) === visita;
+  const conectado = enSala(c, `jugadores/${visita.uid}/conectado`);
   const marcar = async () => {
+    if (!vigente()) return;
     await onDisconnect(conectado).set(false);
-    await set(conectado, true);
+    if (vigente()) await set(conectado, true);
   };
   await marcar();
-  presencias.get(c)?.();
-  presencias.set(c, onValue(nodo('.info/connected'), (s) => {
+  if (!vigente()) return;
+  visita.soltar?.();
+  visita.soltar = onValue(nodo('.info/connected'), (s) => {
     // Si me han sacado de la sala, las reglas lo rechazan: no hay nada que hacer.
     if (s.val()) marcar().catch(() => {});
-  }));
+  });
 }
 
 const nombres = (lista) => Object.values(lista ?? {}).map((x) => x.nombre);
 
 export async function unirse(c, nombre) {
+  if (!presencias.has(c)) presencias.set(c, {});
+  const visita = presencias.get(c);
   const uid = await uidActual();
   const { [uid]: _yo, ...otros } = (await leer(enSala(c, 'jugadores'))) ?? {};
+  if (presencias.get(c) !== visita) return; // se ha salido antes de escribir nada
+  visita.uid = uid;
   await update(enSala(c, `jugadores/${uid}`), {
     nombre: nombreLibre(normalizarNombre(nombre, 'Jugador'), nombres(otros)),
     conectado: true,
   });
-  await marcarPresencia(c, uid);
+  await marcarPresencia(c, visita);
+}
+
+// Al dejar la sala: se deja de marcar la presencia y el jugador queda desconectado.
+export async function salir(c) {
+  const visita = presencias.get(c);
+  if (!visita) return;
+  presencias.delete(c);
+  visita.soltar?.();
+  if (!visita.uid) return;
+  const conectado = enSala(c, `jugadores/${visita.uid}/conectado`);
+  // Las dos órdenes salen ya, sin esperar entre ellas: una entrada posterior va detrás.
+  await Promise.all([onDisconnect(conectado).cancel(), set(conectado, false)]);
 }
 
 export async function crearEquipo(c, nombre) {
@@ -108,10 +130,13 @@ export async function registrarToken(c, token) {
 }
 
 // Escucha varios nodos. Devuelve ya la función que los suelta, aunque la sesión aún no esté lista.
-function escuchar(referencias, alLlegar) {
+function escuchar(referencias, alLlegar, alFallar) {
   let parado = false;
   let soltar = [];
-  const fallo = (error) => console.error('No se puede escuchar la sala', error);
+  const fallo = (error) => {
+    console.error('No se puede escuchar la sala', error);
+    if (!parado) alFallar?.(error);
+  };
   uidActual().then(() => {
     if (parado) return;
     soltar = referencias().map(([clave, r]) => onValue(r, (s) => !parado && alLlegar(clave, s), fallo));
@@ -123,13 +148,13 @@ function escuchar(referencias, alLlegar) {
 }
 
 // cb recibe la sala completa en cuanto han llegado todos los hijos y después en cada cambio.
-export function escucharSala(c, cb) {
+export function escucharSala(c, cb, alFallar) {
   const sala = {};
   return escuchar(() => HIJOS.map((h) => [h, enSala(c, h)]), (hijo, s) => {
     const valor = s.val();
     sala[hijo] = hijo === 'publico' && valor !== null ? JSON.parse(valor) : valor;
     if (HIJOS.every((h) => h in sala)) cb({ ...sala });
-  });
+  }, alFallar);
 }
 
 export async function enviarAccion(c, tipo, datos = {}) {

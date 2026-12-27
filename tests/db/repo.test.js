@@ -1,7 +1,7 @@
 // repo.js contra los emuladores: `npm run test:db` (necesita Java 21).
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { deleteApp, getApps } from 'firebase/app';
-import { goOffline, goOnline, ref, set } from 'firebase/database';
+import { goOffline, goOnline, onValue, ref, set } from 'firebase/database';
 import * as anfitrion from '../../src/online/repo.js';
 import { iniciarFirebase, uidActual } from '../../src/online/firebase.js';
 
@@ -26,6 +26,21 @@ const hasta = (escuchar, cumple) => new Promise((ok) => {
     queueMicrotask(() => parar());
   });
 });
+
+const jugadorEn = async (id, cumple = () => true) => {
+  const { jugadores } = await hasta(
+    (cb) => anfitrion.escucharSala(codigo, cb),
+    (s) => s.jugadores?.[id] && cumple(s.jugadores[id]),
+  );
+  return jugadores[id];
+};
+// Corta y recupera la conexión, y deja tiempo a lo que se dispare al volver.
+async function reconectar(usuario) {
+  goOffline(usuario.db);
+  goOnline(usuario.db);
+  await usuario.repo.registrarToken(codigo, 'x'); // no se resuelve hasta que el servidor contesta
+  await new Promise((ok) => setTimeout(ok, 500));
+}
 
 let uid;
 let ana;
@@ -57,7 +72,7 @@ describe('repo', () => {
     const espia = vi.spyOn(Math, 'random').mockImplementation(() => azar.shift() ?? 0.99);
     const otro = await ana.repo.crearSala({ juego: 'anio', opciones });
     espia.mockRestore();
-    expect(otro).not.toBe(codigo);
+    expect(otro).toBe('ZZZZ'); // lo que sale de 0.99
     expect((await anfitrion.leerMeta(codigo)).anfitrion).toBe(uid);
   });
 
@@ -134,5 +149,41 @@ describe('repo', () => {
     // el expulsado no puede dejar un nodo a medias
     await expect(set(ref(ana.db, `salas/${codigo}/jugadores/${ana.uid}/conectado`), true)).rejects.toThrow(/permission/i);
     expect(iniciarFirebase().db).not.toBe(ana.db);
+  });
+
+  test('salir libera la presencia y una reconexión no la recupera', async () => {
+    const eva = await otroUsuario('eva');
+    await eva.repo.unirse(codigo, 'Eva');
+    await eva.repo.salir(codigo);
+    expect((await jugadorEn(eva.uid, (j) => !j.conectado)).conectado).toBe(false);
+    await reconectar(eva);
+    expect((await jugadorEn(eva.uid)).conectado).toBe(false);
+  });
+
+  test('salir mientras se está entrando no deja presencia', async () => {
+    const ian = await otroUsuario('ian');
+    // antes de escribir: no se llega a crear el jugador
+    const antes = ian.repo.unirse(codigo, 'Ian');
+    await Promise.all([antes, ian.repo.salir(codigo)]);
+    await reconectar(ian);
+    const { jugadores } = await hasta((cb) => anfitrion.escucharSala(codigo, cb), () => true);
+    expect(jugadores[ian.uid]).toBeUndefined();
+
+    // con la escritura ya enviada: Firebase la avisa en local antes de que conteste el servidor
+    let salida;
+    const parar = onValue(ref(ian.db, `salas/${codigo}/jugadores/${ian.uid}`), (s) => {
+      if (s.exists()) salida ??= ian.repo.salir(codigo);
+    });
+    await ian.repo.unirse(codigo, 'Ian');
+    expect(salida).toBeDefined();
+    await salida;
+    parar();
+    await reconectar(ian);
+    expect((await jugadorEn(ian.uid)).conectado).toBe(false);
+  });
+
+  test('escucharSala avisa si no puede escuchar', async () => {
+    const error = await new Promise((ok) => anfitrion.escucharSala('A.B', () => {}, ok));
+    expect(error).toBeInstanceOf(Error);
   });
 });
