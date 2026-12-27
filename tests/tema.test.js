@@ -15,3 +15,12 @@ test('todas las claves en kebab-case y todos los valores #rrggbb', () => {
     expect(v).toMatch(/^#[0-9a-f]{6}$/);
   }
 });
+
+test('incluye los roles surface-container en claro y oscuro', () => {
+  const roles = ['lowest', 'low', '', 'high', 'highest'].map(n => `--md-sys-color-surface-container${n ? `-${n}` : ''}`);
+  for (const oscuro of [false, true]) {
+    const t = tokensDesdeColor('#20307a', oscuro);
+    for (const r of roles) expect(t[r], r).toMatch(/^#[0-9a-f]{6}$/);
+  }
+  expect(tokensDesdeColor('#20307a', false)['--md-sys-color-surface-container-lowest']).toBe('#ffffff');
+});
