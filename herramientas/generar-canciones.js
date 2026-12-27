@@ -1,12 +1,11 @@
-// Busca en iTunes cada canción de catalogo.txt y genera ../canciones.js.
+// Busca en iTunes cada canción de catalogo.txt y genera ../src/juego-anio/canciones.js.
 // Uso: node herramientas/generar-canciones.js
 // Solo busca las que falten. Va despacio porque Apple limita las búsquedas (~20 por minuto).
-'use strict';
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
-const OUT = path.join(__dirname, '..', 'canciones.js');
-const lines = fs.readFileSync(path.join(__dirname, 'catalogo.txt'), 'utf8')
+const OUT = path.join(import.meta.dirname, '..', 'src', 'juego-anio', 'canciones.js');
+const lines = fs.readFileSync(path.join(import.meta.dirname, 'catalogo.txt'), 'utf8')
   .split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'));
 const wanted = lines.map(l => {
   const [year, title, artist, lang] = l.split('|').map(s => s.trim());
@@ -54,9 +53,8 @@ async function search(song) {
 
 function save() {
   const list = wanted.map(s => known.get(key(s))).filter(Boolean);
-  fs.writeFileSync(OUT, '// Generado por herramientas/generar-canciones.js\nvar CANCIONES = [\n'
-    + list.map(s => '  ' + JSON.stringify(s)).join(',\n') + '\n];\n'
-    + "if (typeof module !== 'undefined') module.exports = CANCIONES;\n");
+  fs.writeFileSync(OUT, '// Generado por herramientas/generar-canciones.js\nexport const CANCIONES = [\n'
+    + list.map(s => '  ' + JSON.stringify(s)).join(',\n') + '\n];\n');
   return list.length;
 }
 

@@ -1,9 +1,17 @@
-(function () {
-  'use strict';
-  const R = Reglas;
-  const app = document.getElementById('app');
-  const audio = document.getElementById('audio');
-  const aviso = document.getElementById('aviso');
+import * as R from '../juego-anio/reglas.js';
+import { CANCIONES } from '../juego-anio/canciones.js';
+import './estilo.css';
+
+export function montarAqui(contenedor) {
+  const app = document.createElement('main');
+  const aviso = document.createElement('div');
+  aviso.id = 'aviso';
+  aviso.setAttribute('role', 'status');
+  aviso.setAttribute('aria-live', 'polite');
+  const audio = document.createElement('audio');
+  audio.preload = 'auto';
+  contenedor.replaceChildren(app, aviso, audio);
+
   const GUARDADO = 'hits-por-equipos';
   const COLORES = ['#ff8a5c', '#5fd6b4', '#ff9fd0', '#8fd0ff', '#d6e35a', '#cfa8ff'];
   const DECADAS = { 1950: '#e8c39e', 1960: '#ffb05c', 1970: '#f7d154', 1980: '#ff93b8', 1990: '#7fdcc0', 2000: '#8cc8ff', 2010: '#c5b0ff', 2020: '#c9e265' };
@@ -38,7 +46,7 @@
   }
 
   /* ---------- música ---------- */
-  // JSONP: funciona también al abrir index.html con doble clic (file://).
+  // JSONP: así se evita el bloqueo CORS de la API de iTunes.
   function pedirLote(ids) {
     return new Promise((ok, mal) => {
       const nombre = `cb${Date.now()}${Math.floor(Math.random() * 1e6)}`;
@@ -303,4 +311,4 @@
   if (previo.config) config = { ...config, ...previo.config };
   if (previo.g && previo.g.fase !== 'final') g = previo.g;
   pintar();
-})();
+}

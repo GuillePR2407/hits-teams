@@ -1,5 +1,5 @@
 // Generado por herramientas/generar-canciones.js
-var CANCIONES = [
+export const CANCIONES = [
   {"year":1957,"title":"Jailhouse Rock","artist":"Elvis Presley","lang":"int","id":388127937},
   {"year":1958,"title":"Johnny B. Goode","artist":"Chuck Berry","lang":"int","id":1425230917},
   {"year":1961,"title":"Stand by Me","artist":"Ben E. King","lang":"int","id":68210790},
@@ -149,4 +149,3 @@ var CANCIONES = [
   {"year":2020,"title":"La noche de anoche","artist":"Bad Bunny","lang":"es","id":1542103215},
   {"year":2023,"title":"Shakira: Bzrp Music Sessions, Vol. 53","artist":"Bizarrap","lang":"es","id":1731060236}
 ];
-if (typeof module !== 'undefined') module.exports = CANCIONES;
