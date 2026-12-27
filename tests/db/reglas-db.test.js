@@ -40,7 +40,12 @@ const sala = (extra) => sembrar({ [`salas/${C}/meta`]: meta(extra) });
 test('sin autenticar no se lee la sala', async () => {
   await sala();
   await assertFails(get(ref(anonimo(), `salas/${C}`)));
-  await assertSucceeds(get(ref(como(ANA), `salas/${C}`)));
+  await assertFails(get(ref(anonimo(), `salas/${C}/meta`)));
+  // se lee hijo a hijo: un permiso en salas/{c} dejaría ver las solicitudes
+  for (const hijo of ['meta', 'publico', 'equipos', 'jugadores', 'acciones']) {
+    await assertSucceeds(get(ref(como(ANA), `salas/${C}/${hijo}`)));
+  }
+  await assertFails(get(ref(como(ANA), `salas/${C}`)));
 });
 
 test('crear meta con mi uid como anfitrión', async () => {
@@ -99,6 +104,40 @@ test('el nombre del jugador tiene como mucho 24 caracteres', async () => {
   await assertSucceeds(set(nodo, jugador('x'.repeat(24))));
 });
 
+test('un jugador no puede guardar el token en su nodo', async () => {
+  await sala();
+  await assertSucceeds(set(ref(como(ANA), `salas/${C}/jugadores/${ANA}`), jugador()));
+  await assertFails(set(ref(como(ANA), `salas/${C}/jugadores/${ANA}/token`), 't1'));
+});
+
+test('cada uno escribe solo su solicitud de mando', async () => {
+  await sala();
+  const mia = ref(como(ANA), `salas/${C}/solicitudes/${ANA}`);
+  await assertSucceeds(set(mia, 't1'));
+  await assertSucceeds(set(mia, 't2'));
+  await assertFails(set(ref(como(ANA), `salas/${C}/solicitudes/${LEO}`), 't1'));
+  await assertFails(set(ref(como(HOST), `salas/${C}/solicitudes/${LEO}`), 't1'));
+  await assertFails(remove(mia));
+  await assertFails(set(mia, 'x'.repeat(65)));
+});
+
+test('un jugador no lee las solicitudes de mando', async () => {
+  await sala({ mandos: { [ANA]: true } });
+  await sembrar({ [`salas/${C}/solicitudes/${LEO}`]: 't1' });
+  await assertFails(get(ref(como(ANA), `salas/${C}/solicitudes/${LEO}`)));
+  await assertFails(get(ref(como(ANA), `salas/${C}/solicitudes`)));
+  await assertFails(get(ref(como(LEO), `salas/${C}/solicitudes/${LEO}`)));
+  await assertFails(remove(ref(como(ANA), `salas/${C}/solicitudes/${LEO}`)));
+});
+
+test('el anfitrión lee y borra las solicitudes de mando', async () => {
+  await sala();
+  await sembrar({ [`salas/${C}/solicitudes/${ANA}`]: 't1', [`salas/${C}/solicitudes/${LEO}`]: 't2' });
+  await assertSucceeds(get(ref(como(HOST), `salas/${C}/solicitudes`)));
+  await assertSucceeds(remove(ref(como(HOST), `salas/${C}/solicitudes/${ANA}`)));
+  await assertSucceeds(remove(ref(como(HOST), `salas/${C}/solicitudes`)));
+});
+
 test('crear una acción solo con mi uid', async () => {
   await sala();
   await assertSucceeds(set(push(ref(como(ANA), `salas/${C}/acciones`)), accion(ANA)));
@@ -135,6 +174,7 @@ test('en una sala que no existe no se escribe nada de jugador', async () => {
   await assertFails(set(ref(como(ANA), `salas/${C}/jugadores/${ANA}`), jugador()));
   await assertFails(set(push(ref(como(ANA), `salas/${C}/acciones`)), accion(ANA)));
   await assertFails(set(ref(como(ANA), `salas/${C}/equipos/e1`), { nombre: 'Rojos' }));
+  await assertFails(set(ref(como(ANA), `salas/${C}/solicitudes/${ANA}`), 't1'));
 });
 
 test('solo el anfitrión borra la sala entera y su parte privada', async () => {

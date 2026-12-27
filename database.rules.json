@@ -2,10 +2,10 @@
   "rules": {
     "salas": {
       "$codigo": {
-        ".read": "auth != null",
         ".write": "auth != null && !newData.exists() && data.child('meta/anfitrion').val() === auth.uid",
 
         "meta": {
+          ".read": "auth != null",
           ".write": "auth != null && ((!data.exists() && newData.child('anfitrion').val() === auth.uid) || data.child('anfitrion').val() === auth.uid)",
           ".validate": "newData.hasChildren(['anfitrion', 'creada'])",
           "anfitrion": { ".validate": "newData.val() === auth.uid" },
@@ -18,11 +18,13 @@
         },
 
         "publico": {
+          ".read": "auth != null",
           ".write": "auth != null && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid",
           ".validate": "newData.isString()"
         },
 
         "equipos": {
+          ".read": "auth != null",
           "$equipoId": {
             ".write": "auth != null && root.child('salas/' + $codigo + '/meta').exists() && (!data.exists() || root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid)",
             ".validate": "newData.hasChildren(['nombre'])",
@@ -32,18 +34,28 @@
         },
 
         "jugadores": {
+          ".read": "auth != null",
           "$uid": {
             ".write": "auth != null && ((auth.uid === $uid && root.child('salas/' + $codigo + '/meta/creada').val() > now - 86400000) || (!newData.exists() && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid))",
             ".validate": "newData.hasChildren(['nombre'])",
             "nombre": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
             "equipo": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "conectado": { ".validate": "newData.isBoolean()" },
-            "token": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$otro": { ".validate": false }
           }
         },
 
+        "solicitudes": {
+          ".read": "auth != null && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid",
+          ".write": "auth != null && !newData.exists() && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && ((auth.uid === $uid && newData.exists() && root.child('salas/' + $codigo + '/meta/creada').val() > now - 86400000) || (!newData.exists() && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid))",
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          }
+        },
+
         "acciones": {
+          ".read": "auth != null",
           "$accionId": {
             ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid && root.child('salas/' + $codigo + '/meta/creada').val() > now - 86400000) || (data.exists() && !newData.exists() && root.child('salas/' + $codigo + '/meta/anfitrion').val() === auth.uid))",
             ".validate": "newData.hasChildren(['uid', 'tipo', 'hora'])",
