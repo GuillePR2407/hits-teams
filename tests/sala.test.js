@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   ALFABETO, CADUCIDAD_MS, MAX_JUGADORES, equiposDesdeSala, esMando, estadoDeSala,
-  generarCodigo, nombreLibre, normalizarNombre, rolEnSala,
+  generarCodigo, nombreEquipoSugerido, nombreLibre, normalizarNombre, puedeEmpezar, repartoEspera,
+  rolEnSala, salaLlena,
 } from '../src/online/sala.js';
 
 test('constantes', () => {
@@ -77,4 +78,57 @@ test('sin uid no se es mando ni pantalla, aunque la meta esté vacía', () => {
       expect(rolEnSala(meta, uid)).toBe('jugador');
     }
   }
+});
+
+describe('sala de espera', () => {
+  const equipos = { b: { nombre: 'Rojos' }, a: { nombre: 'Azules' }, v: { nombre: 'Vacío' } };
+  const jugadores = {
+    u1: { nombre: 'Leo', equipo: 'a', conectado: true },
+    u2: { nombre: 'Ana', equipo: 'a', conectado: false },
+    u3: { nombre: 'Eva', equipo: 'b', conectado: true },
+    u4: { nombre: 'Sin', conectado: true },
+    u5: { nombre: 'Otro', equipo: 'constructor' },
+  };
+
+  test('repartoEspera: miembros por equipo con su conexión, y los que no tienen equipo aparte', () => {
+    const { equipos: lista, sinEquipo } = repartoEspera(equipos, jugadores);
+    expect(lista.map((e) => e.nombre)).toEqual(['Azules', 'Rojos', 'Vacío']);
+    // Los desconectados siguen en su equipo.
+    expect(lista[0].miembros).toEqual([
+      { uid: 'u2', nombre: 'Ana', conectado: false },
+      { uid: 'u1', nombre: 'Leo', conectado: true },
+    ]);
+    expect(lista[0]).toMatchObject({ id: 'a', jugadores: ['Leo', 'Ana'], conectados: 1 });
+    expect(lista[2].miembros).toEqual([]);
+    // Un equipo que no existe cuenta como no tener equipo.
+    expect(sinEquipo).toEqual([
+      { uid: 'u5', nombre: 'Otro', conectado: false },
+      { uid: 'u4', nombre: 'Sin', conectado: true },
+    ]);
+    expect(repartoEspera(null, null)).toEqual({ equipos: [], sinEquipo: [] });
+  });
+
+  test('puedeEmpezar: hacen falta dos equipos con jugadores', () => {
+    const { equipos: lista } = repartoEspera(equipos, jugadores);
+    expect(puedeEmpezar(lista)).toBe(true);
+    expect(puedeEmpezar(lista.filter((e) => e.id !== 'b'))).toBe(false); // uno con gente y uno vacío
+    expect(puedeEmpezar(equiposDesdeSala(equipos, { u1: jugadores.u1 }))).toBe(false);
+    expect(puedeEmpezar([])).toBe(false);
+  });
+
+  test('salaLlena: solo para quien todavía no está dentro', () => {
+    const llena = Object.fromEntries(Array.from({ length: MAX_JUGADORES }, (_, i) => [`u${i}`, { nombre: `J${i}` }]));
+    expect(salaLlena(llena, 'nuevo')).toBe(true);
+    expect(salaLlena(llena, 'u3')).toBe(false); // recarga de alguien que ya estaba
+    const { u0: _, ...casi } = llena;
+    expect(salaLlena(casi, 'nuevo')).toBe(false);
+    expect(salaLlena(null, 'nuevo')).toBe(false);
+  });
+
+  test('nombreEquipoSugerido: a partir del jugador y sin repetir', () => {
+    expect(nombreEquipoSugerido('Ana', [])).toBe('Equipo de Ana');
+    expect(nombreEquipoSugerido('Ana', ['equipo de ana'])).toBe('Equipo de Ana 2');
+    expect(nombreEquipoSugerido('x'.repeat(24), [])).toHaveLength(24);
+    expect(nombreEquipoSugerido('', ['Equipo'])).toBe('Equipo 2');
+  });
 });

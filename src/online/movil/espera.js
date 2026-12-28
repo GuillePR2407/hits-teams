@@ -1,0 +1,122 @@
+// Móvil, sala de espera: unirse a un equipo, crear uno (también para jugar en solitario) o cambiar de equipo.
+import { esc, enviarConEnter } from '../../ui/html.js';
+import { color } from '../../ui/linea.js';
+import { ir } from '../../router.js';
+import { uidActual } from '../firebase.js';
+import { crearEquipo, elegirEquipo, escucharSala } from '../repo.js';
+import { nombreEquipoSugerido, repartoEspera } from '../sala.js';
+
+// Devuelve la función que desmonta la vista.
+export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
+  let montada = true;
+  let soltar = null;
+  let ocupado = false; // una petición cada vez: dos toques seguidos no crean dos equipos
+  let editado = false; // si el jugador ha tocado el nombre, ya no se le cambia la sugerencia
+  let ultima = null;
+
+  const app = document.createElement('main');
+  app.className = 'pantalla-movil espera-movil';
+  app.innerHTML = `
+    <header>
+      <p class="title-medium quien">Sala <strong class="codigo">${esc(c)}</strong></p>
+      <h1 class="headline-large estado-equipo"></h1>
+      <p class="nota">Puedes cambiar de equipo hasta que empiece la partida.</p>
+    </header>
+    <ul class="opciones-equipo" aria-label="Equipos"></ul>
+    <form class="crear-equipo" novalidate>
+      <h2 class="title-medium">Crear equipo</h2>
+      <md-outlined-text-field name="equipo" label="Nombre del equipo" maxlength="24" autocomplete="off"
+        supporting-text="¿En solitario? Crea un equipo solo para ti."></md-outlined-text-field>
+      <p class="fallo" role="alert"></p>
+      <div class="acciones">
+        <md-filled-button type="submit">Crear equipo</md-filled-button>
+        <md-text-button type="button" data-a="inicio">Volver al inicio</md-text-button>
+      </div>
+    </form>`;
+  contenedor.replaceChildren(app);
+
+  const estado = app.querySelector('.estado-equipo');
+  const quien = app.querySelector('.quien');
+  const opciones = app.querySelector('.opciones-equipo');
+  const campo = app.querySelector('[name="equipo"]');
+  const fallo = app.querySelector('.fallo');
+  campo.addEventListener('input', () => { editado = true; campo.error = false; });
+  enviarConEnter(app);
+
+  function pintar({ equipos, sinEquipo }, uid) {
+    const mio = equipos.find((e) => e.miembros.some((m) => m.uid === uid));
+    const yo = [...equipos.flatMap((e) => e.miembros), ...sinEquipo].find((m) => m.uid === uid);
+    estado.textContent = mio ? `Juegas en ${mio.nombre}` : 'Elige tu equipo';
+    if (yo) quien.innerHTML = `Eres <strong>${esc(yo.nombre)}</strong>, en la sala <strong class="codigo">${esc(c)}</strong>`;
+    opciones.innerHTML = equipos.map((e, i) => {
+      const esMio = e === mio;
+      const otros = e.miembros.filter((m) => m.uid !== uid).map((m) => m.nombre);
+      const quienes = esMio ? ['Tú', ...otros] : otros;
+      return `<li><button type="button" class="opcion-equipo" style="${color(i)}" data-a="unirme" data-id="${esc(e.id)}"
+          aria-pressed="${esMio}" ${ocupado ? 'disabled' : ''}>
+        <span class="punto" aria-hidden="true"></span>
+        <span class="texto"><b>${esc(e.nombre)}</b><small>${quienes.length ? esc(quienes.join(', ')) : 'Nadie todavía'}</small></span>
+        <span class="accion label-large">${esMio ? 'Tu equipo' : mio ? 'Cambiarme' : 'Unirme'}</span>
+      </button></li>`;
+    }).join('') || '<li class="nota sin-equipos">Aún no hay equipos. Crea el primero.</li>';
+    if (!editado) campo.value = nombreEquipoSugerido(yo?.nombre ?? '', equipos.map((e) => e.nombre));
+  }
+
+  async function hacer(accion) {
+    if (ocupado) return;
+    ocupado = true;
+    fallo.textContent = '';
+    app.querySelectorAll('button, md-filled-button').forEach((b) => { b.disabled = true; });
+    try {
+      await accion();
+    } catch (error) {
+      console.error('No se ha podido cambiar de equipo', error);
+      if (montada) fallo.textContent = 'No se ha podido guardar. Comprueba la conexión y vuelve a intentarlo.';
+    } finally {
+      ocupado = false;
+      if (montada) {
+        app.querySelector('md-filled-button').disabled = false;
+        if (ultima) ultima();
+      }
+    }
+  }
+
+  app.querySelector('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const nombre = campo.value.trim();
+    if (!nombre) {
+      campo.errorText = 'Escribe un nombre para el equipo.';
+      campo.error = true;
+      campo.focus();
+      return;
+    }
+    hacer(async () => {
+      await elegirEquipo(c, await crearEquipo(c, nombre));
+      editado = false;
+    });
+  });
+
+  app.addEventListener('click', (ev) => {
+    const boton = ev.target.closest('[data-a]');
+    const a = boton?.dataset.a;
+    if (a === 'inicio') ir('#/');
+    else if (a === 'unirme' && boton.getAttribute('aria-pressed') !== 'true') {
+      hacer(() => elegirEquipo(c, boton.dataset.id));
+    }
+  });
+
+  uidActual().then((uid) => {
+    if (!montada) return;
+    soltar = escucharSala(c, (sala) => {
+      if (!montada) return;
+      const reparto = repartoEspera(sala.equipos, sala.jugadores);
+      ultima = () => pintar(reparto, uid);
+      ultima();
+    }, (error) => { if (montada) alFallar?.(error); });
+  }).catch((error) => { if (montada) alFallar?.(error); });
+
+  return () => {
+    montada = false;
+    soltar?.();
+  };
+}

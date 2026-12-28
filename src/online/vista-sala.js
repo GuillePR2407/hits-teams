@@ -1,14 +1,17 @@
 // Ruta #/sala/CODIGO: comprueba la sala y decide entre pantalla de sala y móvil.
-import { esc } from '../ui/html.js';
+import { esc, crearAviso } from '../ui/html.js';
 import { ir } from '../router.js';
 import { uidActual } from './firebase.js';
 import { ahoraServidor, escucharSala, leerMeta, salir, unirse } from './repo.js';
-import { estadoDeSala, rolEnSala } from './sala.js';
+import { estadoDeSala, rolEnSala, salaLlena } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
+import { montarEsperaMovil } from './movil/espera.js';
+import { montarEsperaPantalla } from './pantalla/espera.js';
 import './online.css';
 
 const ERRORES = {
   'no-existe': 'Esa sala no existe. Revisa el código.',
+  llena: 'La sala está llena. Ya no caben más jugadores.',
   caducada: 'Esta sala ha caducado. Pide un enlace nuevo.',
   fallo: 'No se ha podido abrir la sala. Comprueba la conexión.',
 };
@@ -17,8 +20,15 @@ const ERRORES = {
 export function montarSala(contenedor, { codigo: c }) {
   let montada = true;
   let soltar = null;
+  let soltarVista = null; // la vista montada dentro (sala de espera), con sus propias escuchas
+
+  function cambiarVista(montar) {
+    soltarVista?.();
+    soltarVista = montar?.() ?? null;
+  }
 
   function pintar(clase, html) {
+    cambiarVista(null);
     const app = document.createElement('main');
     app.className = clase;
     app.innerHTML = html;
@@ -35,33 +45,24 @@ export function montarSala(contenedor, { codigo: c }) {
     pintar('sala-mensaje', `
       <h1 class="headline-large">${ERRORES[tipo]}</h1>
       <div class="acciones">
-        ${tipo === 'fallo' ? '<md-filled-button data-a="reintentar">Reintentar</md-filled-button>' : ''}
+        ${tipo === 'fallo' || tipo === 'llena' ? '<md-filled-button data-a="reintentar">Reintentar</md-filled-button>' : ''}
         <md-filled-tonal-button data-a="inicio">Volver al inicio</md-filled-tonal-button>
       </div>`);
   }
 
   function pintarPantalla() {
-    const enlace = `${location.origin}${location.pathname}#/sala/${c}`;
-    pintar('pantalla-sala sala-espera', `
-      <h1 class="headline-medium">Sala de espera</h1>
-      <p class="codigo-grande display-large" aria-label="Código de sala: ${[...c].join(' ')}">${[...c].map((l) => `<span aria-hidden="true">${esc(l)}</span>`).join('')}</p>
-      <p class="title-large">Para entrar, escribid el código en el móvil o abrid este enlace:</p>
-      <p class="enlace"><a href="${esc(enlace)}">${esc(enlace)}</a></p>
-      <md-text-button data-a="inicio">Volver al inicio</md-text-button>`);
-  }
-
-  function pintarEsperando(nombre) {
-    pintar('pantalla-movil esperando', `
-      <h1 class="display-small">Esperando…</h1>
-      <p class="title-large">Estás en la sala <strong class="codigo">${esc(c)}</strong> como <strong>${esc(nombre)}</strong>.</p>
-      <p class="nota">La partida se ve en la pantalla de la sala.</p>
-      <div class="acciones"><md-text-button data-a="inicio">Volver al inicio</md-text-button></div>`);
+    cambiarVista(() => montarEsperaPantalla(contenedor, c, {
+      // Task 9 conecta el bucle del anfitrión; hasta entonces solo se avisa.
+      alEmpezar: () => avisar('Empezar llega en la siguiente tarea'),
+      alFallar: () => pintarError('fallo'),
+    }));
+    const avisar = crearAviso(contenedor);
   }
 
   // Sin nombre en la sala, se pide; con él (también tras recargar), directo a esperar.
   function seguirMovil(uid) {
     let sala;
-    let visto; // nombre pintado; null = formulario
+    let visto; // nombre pintado; null = formulario; '' = sala llena
     let entrando = false;
 
     // Mientras se entra no se repinta: Firebase adelanta el nodo antes de que el servidor lo acepte,
@@ -69,14 +70,20 @@ export function montarSala(contenedor, { codigo: c }) {
     function actualizar() {
       if (!montada || entrando) return;
       if (!sala.meta) return pintarError('no-existe');
-      const nombre = sala.jugadores?.[uid]?.nombre ?? null;
+      let nombre = sala.jugadores?.[uid]?.nombre ?? null;
+      if (!nombre && salaLlena(sala.jugadores, uid)) nombre = '';
       if (nombre === visto) return;
       visto = nombre;
-      if (nombre) pintarEsperando(nombre);
-      else montarUnirse(contenedor, c, entrar);
+      if (nombre === '') pintarError('llena');
+      else if (nombre) cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar: () => pintarError('fallo') }));
+      else {
+        cambiarVista(null);
+        montarUnirse(contenedor, c, entrar);
+      }
     }
 
     async function entrar(nombre) {
+      if (salaLlena(sala.jugadores, uid)) return actualizar(); // se ha llenado mientras escribía
       entrando = true;
       try {
         await unirse(c, nombre);
@@ -114,6 +121,7 @@ export function montarSala(contenedor, { codigo: c }) {
   return () => {
     montada = false;
     soltar?.();
+    cambiarVista(null);
     salir(c).catch((e) => console.error('No se ha podido liberar la presencia', e));
   };
 }

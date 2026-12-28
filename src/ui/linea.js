@@ -5,7 +5,8 @@ import { esc } from './html.js';
 export const COLORES = ['#ff8a5c', '#5fd6b4', '#ff9fd0', '#8fd0ff', '#d6e35a', '#cfa8ff'];
 export const DECADAS = { 1950: '#e8c39e', 1960: '#ffb05c', 1970: '#f7d154', 1980: '#ff93b8', 1990: '#7fdcc0', 2000: '#8cc8ff', 2010: '#c5b0ff', 2020: '#c9e265' };
 
-export const color = i => `--color:${COLORES[i]}`;
+// Hay más equipos posibles que colores (MAX_JUGADORES en solitario): a partir del séptimo se repiten.
+export const color = i => `--color:${COLORES[i % COLORES.length]}`;
 export const decada = y => `--decada:${DECADAS[Math.floor(y / 10) * 10] || '#fff'}`;
 
 export const htmlFichas = n => `<span class="fichas" role="img" aria-label="${n} fichas">${Array.from({ length: MAX_FICHAS }, (_, i) => `<i class="ficha ${i < n ? 'llena' : ''}"></i>`).join('')}</span>`;
