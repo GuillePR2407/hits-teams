@@ -59,7 +59,8 @@ export async function crearSala({ juego, opciones }) {
   const meta = {
     anfitrion: uid,
     juego,
-    opciones: { ...opciones, meta: Number(opciones.meta) },
+    // Solo el juego del año tiene meta (las cartas para ganar); el opening no la lleva.
+    opciones: { ...opciones, ...(opciones.meta != null && { meta: Number(opciones.meta) }) },
     estado: 'espera',
     creada: serverTimestamp(),
   };

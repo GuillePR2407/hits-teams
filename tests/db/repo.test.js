@@ -76,6 +76,14 @@ describe('repo', () => {
     expect(await anfitrion.leerMeta('ZZZI')).toBeNull();
   });
 
+  test('crearSala de opening guarda sus opciones tal cual, sin meta', async () => {
+    const otra = await anfitrion.crearSala({ juego: 'opening', opciones: { canciones: 15, modo: 'hablada', epoca: 'todas' } });
+    const meta = await anfitrion.leerMeta(otra);
+    expect(meta.juego).toBe('opening');
+    expect(meta.opciones).toEqual({ canciones: 15, modo: 'hablada', epoca: 'todas' });
+    expect((await anfitrion.leerMeta(codigo)).opciones.meta).toBe(10);
+  });
+
   test('crearSala prueba otro código si el primero está ocupado', async () => {
     const letra = (l) => (l.charCodeAt(0) - 65 - (l > 'I') - (l > 'O') + 0.5) / 24;
     const azar = [...codigo].map(letra);

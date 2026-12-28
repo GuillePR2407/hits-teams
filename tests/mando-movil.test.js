@@ -99,6 +99,15 @@ describe('panel del mando', () => {
     expect(html).toContain('&lt;b&gt;Bea&lt;/b&gt;');
     expect(html).not.toContain('<b>Bea</b>');
   });
+
+  test('panel del mando en la espera del opening: Empezar con un jugador', () => {
+    const sala = { meta: { juego: 'opening', estado: 'espera', anfitrion: 'h' }, equipos: null, jugadores: { u1: { nombre: 'Ana', conectado: true } } };
+    const html = htmlPanelMando(null, sala, { uid: 'u9' });
+    expect(html).toContain('data-a="m-empezar"'); expect(html).not.toMatch(/data-a="m-empezar"[^>]*disabled/);
+    expect(html).toContain('data-a="m-expulsar"'); expect(html).not.toContain('m-jugar-por');
+    const vacia = htmlPanelMando(null, { ...sala, jugadores: {} }, { uid: 'u9' });
+    expect(vacia).toMatch(/data-a="m-empezar"[^>]*disabled/); expect(vacia).toContain('Hace falta al menos un jugador en la sala.');
+  });
 });
 
 describe('acciones del mando', () => {

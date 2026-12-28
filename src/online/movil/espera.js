@@ -1,6 +1,7 @@
 // Móvil, sala de espera: unirse a un equipo, crear uno (también para jugar en solitario) o cambiar de equipo.
 // También la ve, con la partida empezada, quien llega tarde o se ha quedado sin equipo en ella (vistaJugador):
 // se une a uno de los que juegan o crea otro, que entra en la partida con 1 carta y 2 fichas.
+// En Adivina el opening no hay equipos: solo dice que ya está dentro y espera a que empiece.
 import { esc, crearAviso, enviarConEnter } from '../../ui/html.js';
 import { color } from '../../ui/linea.js';
 import { ir } from '../../router.js';
@@ -73,7 +74,13 @@ export function montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida } 
     const yo = [...equipos.flatMap((e) => e.miembros), ...sinEquipo].find((m) => m.uid === uid);
     const { lista, cabenMas } = equiposParaElegir(equipos, empezada ? sala.publico : null);
     const rechazado = !!mio && !!sala.publico?.rechazados?.includes(mio.id);
-    if (!empezada) {
+    const opening = sala.meta?.juego === 'opening';
+    opciones.hidden = opening;
+    formulario.classList.toggle('sin-equipos', opening); // solo queda "Volver al inicio"
+    if (opening) {
+      estado.textContent = 'Estás dentro';
+      nota.textContent = 'Espera a que empiece la partida.';
+    } else if (!empezada) {
       estado.textContent = mio ? `Juegas en ${mio.nombre}` : 'Elige tu equipo';
       nota.textContent = 'Puedes cambiar de equipo hasta que empiece la partida.';
     } else if (rechazado) {
@@ -121,7 +128,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida } 
 
   app.querySelector('form').addEventListener('submit', (ev) => {
     ev.preventDefault();
-    if (formulario.classList.contains('lleno')) return;
+    if (formulario.classList.contains('lleno') || formulario.classList.contains('sin-equipos')) return;
     const nombre = campo.value.trim();
     if (!nombre) {
       campo.errorText = 'Escribe un nombre para el equipo.';

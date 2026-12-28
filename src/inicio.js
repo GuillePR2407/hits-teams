@@ -5,6 +5,10 @@ import { crearSala } from './online/repo.js';
 import { MAX_JUGADORES } from './online/sala.js';
 import { CANCIONES } from './juego-anio/canciones.js';
 import { cabida } from './juego-anio/musica.js';
+import {
+  CANCIONES_POR_DEFECTO, MODOS, MODO_POR_DEFECTO, OPCIONES_CANCIONES, opcionesValidas,
+} from './juego-opening/reglas.js';
+import { EPOCAS, EPOCA_POR_DEFECTO } from './juego-opening/epocas.js';
 import './inicio.css';
 
 // Una línea de muestra: dice de un vistazo de qué va el juego.
@@ -56,9 +60,17 @@ export function montarInicio(contenedor) {
   });
 }
 
-const op = (v, actual, texto) => `<md-select-option value="${v}" ${v === actual ? 'selected' : ''}><div slot="headline">${texto}</div></md-select-option>`;
+const op = (v, actual, texto, apoyo = '') => `<md-select-option value="${v}" ${v === actual ? 'selected' : ''}><div slot="headline">${texto}</div>${apoyo ? `<div slot="supporting-text">${apoyo}</div>` : ''}</md-select-option>`;
 
-// "Crear sala": las mismas opciones que "Jugar aquí", sin equipos (se forman desde los móviles).
+const APOYO_MODO = { hablada: 'En persona: se responde en voz alta', escrita: 'En Discord: se escribe en el móvil' };
+const NOMBRE_MODO_CORTO = { hablada: 'Hablada', escrita: 'Escrita' };
+const ENTRADA = {
+  anio: 'Este dispositivo pondrá la música y cada equipo jugará desde su móvil.',
+  opening: 'Este dispositivo pondrá la música y cada uno jugará desde su móvil.',
+};
+
+// "Crear sala": se elige el juego y sus opciones. Las del año son las de "Jugar aquí", sin equipos (se forman
+// desde los móviles).
 export function montarCrear(contenedor) {
   let montada = true;
   const app = document.createElement('main');
@@ -66,12 +78,20 @@ export function montarCrear(contenedor) {
   app.innerHTML = `
     <md-text-button class="volver" data-a="inicio">Volver al inicio</md-text-button>
     <h1 class="display-small">Crear sala</h1>
-    <p class="title-large entrada">Este dispositivo pondrá la música y cada equipo jugará desde su móvil.</p>
+    <p class="title-large entrada">${ENTRADA.anio}</p>
     <form novalidate>
       <div class="opciones">
+        <md-outlined-select name="juego" label="Juego">${op('anio', 'anio', '¿De qué año es?')}${op('opening', 'anio', 'Adivina el opening')}</md-outlined-select>
+      </div>
+      <div class="opciones opciones-anio">
         <md-outlined-select name="musica" label="Música">${op('todo', 'todo', 'Todo mezclado')}${op('int', 'todo', 'Internacional')}${op('es', 'todo', 'En español y latina')}</md-outlined-select>
         <md-outlined-select name="epoca" label="Época">${op(0, 0, 'Todas')}${op(1980, 0, 'Desde los 80')}${op(2000, 0, 'Desde el 2000')}</md-outlined-select>
         <md-outlined-select name="meta" label="Cartas para ganar">${op(5, 10, '5, partida corta')}${op(7, 10, '7')}${op(10, 10, '10, partida normal')}</md-outlined-select>
+      </div>
+      <div class="opciones opciones-opening" hidden>
+        <md-outlined-select name="canciones" label="Canciones">${OPCIONES_CANCIONES.map((n) => op(n, CANCIONES_POR_DEFECTO, n)).join('')}</md-outlined-select>
+        <md-outlined-select name="modo" label="Respuesta">${MODOS.map((m) => op(m, MODO_POR_DEFECTO, NOMBRE_MODO_CORTO[m], APOYO_MODO[m])).join('')}</md-outlined-select>
+        <md-outlined-select name="epoca-opening" label="Época">${Object.entries(EPOCAS).map(([k, e]) => op(k, EPOCA_POR_DEFECTO, e.nombre)).join('')}</md-outlined-select>
       </div>
       <p class="nota cabida" aria-live="polite"></p>
       <md-filled-button type="submit">Crear sala</md-filled-button>
@@ -81,11 +101,22 @@ export function montarCrear(contenedor) {
   const boton = app.querySelector('[type="submit"]');
 
   const valor = nombre => app.querySelector(`[name="${nombre}"]`).value;
+  const juego = () => valor('juego');
   const opciones = () => ({ meta: valor('meta'), musica: valor('musica'), epoca: valor('epoca') });
+  const opcionesOpening = () => opcionesValidas({ canciones: valor('canciones'), modo: valor('modo'), epoca: valor('epoca-opening') });
+  const nota = app.querySelector('.cabida');
+  const entrada = app.querySelector('.entrada');
+  // Solo se ven las opciones del juego elegido; la nota de cabida es del juego del año.
+  app.querySelector('[name="juego"]').addEventListener('change', () => {
+    const anio = juego() === 'anio';
+    app.querySelector('.opciones-anio').hidden = !anio;
+    app.querySelector('.opciones-opening').hidden = anio;
+    entrada.textContent = ENTRADA[anio ? 'anio' : 'opening'];
+    nota.hidden = !anio;
+  });
   // Cuántos equipos caben con las opciones elegidas: solo se dice si son menos que jugadores caben en la sala
   // (con las que vienen puestas, todo mezclado y 10 cartas, caben todos).
-  const nota = app.querySelector('.cabida');
-  app.querySelector('.opciones').addEventListener('change', () => {
+  app.querySelector('.opciones-anio').addEventListener('change', () => {
     const { vale, equipos } = cabida(CANCIONES, opciones());
     nota.textContent = vale && equipos < MAX_JUGADORES ? `Con estas opciones caben hasta ${equipos} equipos.` : '';
   });
@@ -93,13 +124,15 @@ export function montarCrear(contenedor) {
   app.querySelector('form').addEventListener('submit', async ev => {
     ev.preventDefault();
     if (boton.disabled) return;
-    // Como "Jugar aquí": una sala con la que no se puede empezar ni se crea.
-    const { vale, hay, hacenFalta } = cabida(CANCIONES, opciones());
+    // Como "Jugar aquí": una sala con la que no se puede empezar ni se crea. El opening no comprueba nada:
+    // cada época tiene openings de sobra para la partida más larga (lo asegura el test del catálogo).
+    const anio = juego() === 'anio';
+    const { vale, hay, hacenFalta } = anio ? cabida(CANCIONES, opciones()) : { vale: true };
     if (!vale) return avisar(`Con esos filtros hay ${hay} canciones y hacen falta ${hacenFalta}. Elegid más música o menos cartas para ganar.`);
     boton.disabled = true;
     boton.textContent = 'Creando la sala…';
     try {
-      const codigo = await crearSala({ juego: 'anio', opciones: opciones() });
+      const codigo = await crearSala(anio ? { juego: 'anio', opciones: opciones() } : { juego: 'opening', opciones: opcionesOpening() });
       if (montada) ir(`#/sala/${codigo}`);
     } catch (error) {
       console.error('No se ha podido crear la sala', error);

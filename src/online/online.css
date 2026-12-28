@@ -61,6 +61,14 @@
 .miembros li { display: flex; align-items: center; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
 .sin-equipo { grid-column: 1 / -1; display: grid; gap: 8px; }
 .sin-equipo .miembros { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+/* Adivina el opening: sin equipos, cada jugador con su color. */
+.jugadores-sala { grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.jugadores-sala li {
+  padding: 14px 20px; border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high); border-inline-start: 10px solid var(--color);
+}
+.opciones-sala { color: var(--md-sys-color-on-surface-variant); }
+.opciones-sala[hidden] { display: none; }
 .vacio-sala { grid-column: 1 / -1; color: var(--md-sys-color-on-surface-variant); max-width: 40ch; }
 .espera-pantalla .empezar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 8px; }
 .espera-pantalla .empezar md-filled-button { min-width: 8em; }
@@ -103,7 +111,8 @@
 .crear-equipo md-outlined-text-field { width: 100%; }
 .crear-equipo .fallo { color: var(--md-sys-color-error); }
 .crear-equipo .fallo:empty { display: none; }
-.crear-equipo.lleno > :not(.acciones), .crear-equipo.lleno md-filled-button { display: none; }
+.crear-equipo:is(.lleno, .sin-equipos) > :not(.acciones), .crear-equipo:is(.lleno, .sin-equipos) md-filled-button { display: none; }
+.opciones-equipo[hidden] { display: none; }
 .espera-movil .volver-partida { margin-top: 0; }
 .espera-movil .volver-partida[hidden] { display: none; }
 

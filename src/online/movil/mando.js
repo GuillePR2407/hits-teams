@@ -5,6 +5,7 @@ import * as R from '../../juego-anio/reglas.js';
 import { esc } from '../../ui/html.js';
 import { enviarAccion } from '../repo.js';
 import { equiposDesdeSala, puedeEmpezar } from '../sala.js';
+import { htmlCuerpoMandoOpening } from './mando-opening.js';
 
 const desactivado = (si) => (si ? 'disabled' : '');
 
@@ -61,7 +62,10 @@ export function htmlPanelMando(p, sala, {
   uid = null, equipo = null, jugandoPor = null, abierto = true, enviando = false, jugarPor = true,
 } = {}) {
   let cuerpo;
-  if (!p) {
+  // El opening no tiene equipos: ni "Pasar el turno" ni "Jugar por".
+  if (sala.meta?.juego === 'opening') {
+    cuerpo = htmlCuerpoMandoOpening(p, sala, { enviando });
+  } else if (!p) {
     cuerpo = (sala.meta?.estado ?? 'espera') === 'espera' ? htmlEspera(sala, enviando) : '<p class="nota">Preparando la partida…</p>';
   } else if (p.fase === 'final') {
     cuerpo = '<p class="nota">La revancha o la vuelta a la sala de espera se eligen en la pantalla.</p>';
