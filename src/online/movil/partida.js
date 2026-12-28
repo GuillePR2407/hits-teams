@@ -28,7 +28,7 @@ function htmlMiEquipo(p, q) {
 }
 
 const htmlTitulo = (titulo, nota) => `<section class="estado-turno">
-    <h1 class="headline-medium">${titulo}</h1>${nota ? `<p class="nota">${nota}</p>` : ''}</section>`;
+    <h1 class="headline-medium" tabindex="-1">${titulo}</h1>${nota ? `<p class="nota">${nota}</p>` : ''}</section>`;
 
 const htmlMiLinea = (p, q) => (q.mio < 0 ? '' : `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(p.equipos[q.mio].linea)}`);
 
@@ -98,7 +98,8 @@ function htmlRevelada(p, q) {
       <p class="tema title-large">${esc(c.title)}<br><span class="artista">${esc(c.artist)}</span></p>
     </section>
     ${htmlTitulo(esc(veredicto(p)), `En la pantalla se marca si ${esc(R.activo(p).nombre)} dijo bien el título y el artista.`)}
-    ${mia ? `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(mia.linea, null, mia.linea.find((x) => x.id === c.id))}` : ''}`;
+    ${mia ? `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(mia.linea, null, mia.linea.find((x) => x.id === c.id))}`
+      : `<p class="nota">${notaSinEquipo(q)}</p>`}`;
 }
 
 const htmlFinal = (p) => `<section class="final">${htmlGanador(p)}
@@ -109,7 +110,8 @@ const htmlFinal = (p) => `<section class="final">${htmlGanador(p)}
 export function htmlPartidaMovil(p, q, estado = {}) {
   const { elegido = null, enviando = false } = estado;
   const cuerpo = {
-    cargando: () => htmlTitulo('La partida está empezando…', 'Mira la pantalla de la sala.'),
+    // Sin publico: la partida está empezando o volviendo a la sala de espera.
+    cargando: () => htmlTitulo('Mira la pantalla de la sala'),
     colocar: () => htmlColocar(p, q, { elegido, enviando }),
     retar: () => htmlRetar(p, q, { elegido, enviando }),
     esperar: () => htmlEsperar(p, q),
@@ -150,10 +152,14 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     if (ahora !== visto) elegido = null;
     visto = ahora;
     if (!q.huecos.includes(elegido)) elegido = null;
-    // Al repintar se pierde el foco: se devuelve al mismo control.
-    const antes = app.contains(document.activeElement) ? document.activeElement.closest('[data-a]')?.dataset : null;
+    // Al repintar se pierde el foco: se devuelve al mismo control o, si ya no está o se ha desactivado
+    // (al enviar), al título de la vista, para que no caiga al principio de la página.
+    const habia = app.contains(document.activeElement);
+    const antes = habia ? document.activeElement.closest('[data-a]')?.dataset : null;
     app.innerHTML = htmlPartidaMovil(p, q, { elegido, enviando: candado.cerrado() });
-    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v));
+    if (!habia) return;
+    const mismo = antes && [...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v);
+    enfocar(mismo && !mismo.disabled ? mismo : app.querySelector('h1[tabindex]'));
   }
 
   // Una jugada cada vez: hasta que llegue un publico nuevo (o pasen unos segundos) no se envía otra.
@@ -174,7 +180,8 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     hueco: (d) => { elegido = Number(d.v); pintar(); },
     confirmar: () => elegido != null && enviar('confirmar', { pos: elegido }),
     retar: () => elegido != null && enviar('retar', { pos: elegido }),
-    saltar: () => q.saltar && enviar('saltar'),
+    // R12: con la carta que suena; si ya ha cambiado, el anfitrión no cobra otra ficha.
+    saltar: () => q.saltar && enviar('saltar', { carta: p.carta.id }),
     comprar: () => q.comprar && enviar('comprar'),
   };
   app.addEventListener('click', (ev) => {

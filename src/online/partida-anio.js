@@ -36,7 +36,9 @@ function deJugador(g, tipo, datos, equipoId) {
     return resultado(R.retar(g, equipo, datos.pos));
   }
   if (equipo !== g.turno) return mal('no-es-tu-turno');
-  if (tipo === 'saltar') return resultado(R.saltar(g));
+  // R12: saltar lleva la carta que quiere cambiar. Si ya no es la que suena, ya se cambió (dos toques, dos
+  // del mismo equipo a la vez o una escritura que esperaba sin conexión): no se cobra otra ficha.
+  if (tipo === 'saltar') return datos.carta === g.carta?.id ? resultado(R.saltar(g)) : mal('carta-vieja');
   if (tipo === 'comprar') return resultado(R.comprar(g));
   if (!huecoValido(g, datos.pos)) return mal('pos-invalida');
   return resultado(R.confirmar(g, datos.pos));

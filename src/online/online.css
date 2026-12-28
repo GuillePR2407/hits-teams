@@ -143,6 +143,8 @@
 .mi-equipo.activo .punto { box-shadow: 0 0 0 2px #10131c; }
 .estado-turno { display: grid; gap: 6px; }
 .estado-turno h1 { overflow-wrap: anywhere; }
+/* Recibe el foco cuando el botón pulsado se desactiva al enviar; no es un control. */
+.estado-turno h1:focus { outline: none; }
 .partida-movil .linea { margin: 4px 0 8px; }
 .partida-movil .linea-de { margin-top: 8px; color: var(--md-sys-color-on-surface-variant); }
 /* Los botones se quedan abajo aunque la línea sea larga y haya que desplazarla. */

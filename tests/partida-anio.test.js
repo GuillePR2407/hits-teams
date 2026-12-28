@@ -86,14 +86,31 @@ test('pasarTurno solo con mando', () => {
 test('saltar y comprar', () => {
   const g = nueva();
   expect(hacer(g, 'u1', 'comprar').ok).toBe(false);
-  expect(hacer(g, 'u3', 'saltar').ok).toBe(false);
+  expect(hacer(g, 'u3', 'saltar', { carta: g.carta.id }).ok).toBe(false);
   const antes = g.carta.id;
-  expect(hacer(g, 'u1', 'saltar')).toEqual({ ok: true });
+  expect(hacer(g, 'u1', 'saltar', { carta: antes })).toEqual({ ok: true });
   expect(g.carta.id).not.toBe(antes);
   expect(g.reproduciendo.id).toBe(g.carta.id);
   g.equipos[0].fichas = 3;
   expect(hacer(g, 'u1', 'comprar')).toEqual({ ok: true });
   expect(g.equipos[0].linea).toHaveLength(2);
+});
+
+// R12: saltar dice qué canción quiere cambiar. Si ya no es la que suena (dos toques, dos compañeros a
+// la vez o una escritura que esperaba sin conexión), no se cobra otra ficha.
+test('saltar solo cambia la canción que suena', () => {
+  const g = nueva();
+  const carta = g.carta.id;
+  expect(hacer(g, 'u1', 'saltar', { carta: 'otra' })).toEqual({ ok: false, motivo: 'carta-vieja' });
+  expect(hacer(g, 'u1', 'saltar')).toEqual({ ok: false, motivo: 'carta-vieja' });
+  expect(g.equipos[0].fichas).toBe(2);
+  expect(g.carta.id).toBe(carta);
+  // Dos saltar con la misma carta: solo cuenta el primero.
+  expect(hacer(g, 'u1', 'saltar', { carta })).toEqual({ ok: true });
+  expect(hacer(g, 'u2', 'saltar', { carta })).toEqual({ ok: false, motivo: 'carta-vieja' });
+  expect(g.equipos[0].fichas).toBe(1);
+  expect(hacer(g, 'u2', 'saltar', { carta: g.carta.id })).toEqual({ ok: true });
+  expect(g.equipos[0].fichas).toBe(0);
 });
 
 test('empezar, expulsar y tipos desconocidos no aplican', () => {

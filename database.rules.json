@@ -76,6 +76,8 @@
               "acierto": { ".validate": "newData.isBoolean()" },
               "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
               "comoEquipo": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              // R12: la carta que quiere cambiar saltar (su id de iTunes).
+              "carta": { ".validate": "newData.isNumber() || (newData.isString() && newData.val().length <= 40)" },
               // Un campo nuevo de una acción (p. ej. "texto" en la fase 2) se añade aquí, con su tope.
               "$otro": { ".validate": false }
             },

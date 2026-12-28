@@ -199,6 +199,11 @@ test('datos de una acción: solo los campos previstos', async () => {
   await sala();
   await assertSucceeds(enviar({ datos: { pos: 2 } }));
   await assertSucceeds(enviar({ datos: { acierto: true, uid: LEO, comoEquipo: 'e1' } }));
+  await assertSucceeds(enviar({ datos: { carta: 1440833098 } }));
+  await assertSucceeds(enviar({ datos: { carta: 'c12' } }));
+  await assertFails(enviar({ datos: { carta: 'x'.repeat(41) } }));
+  await assertFails(enviar({ datos: { carta: true } }));
+  await assertFails(enviar({ datos: { carta: 1, basura: 'x' } }));
   await assertFails(enviar({ datos: { pos: 2, basura: 'x' } }));
   await assertFails(enviar({ datos: 'x'.repeat(1000) }));
   await assertFails(enviar({ datos: { pos: 'x'.repeat(1000) } }));

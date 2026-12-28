@@ -168,6 +168,8 @@ const partidaGuardada = (cambios = {}) => {
   const g = crearPartida([{ id: 'ea', nombre: 'Azules' }, { id: 'eb', nombre: 'Rojos' }], { meta: 5 }, conAudio(CANCIONES));
   return Object.assign(g, { rechazados: [], sesion: 'antes-de-recargar' }, cambios);
 };
+// R12: saltar lleva la carta que suena en g.
+const saltar = (g) => ['u1', 'saltar', { carta: g.carta.id }];
 const sinFirma = ({ procesadas: _p, sesion: _s, ...g }) => g;
 
 describe('empezar', () => {
@@ -269,9 +271,9 @@ describe('acciones', () => {
   });
 
   test('lo guardado recuerda las acciones cuyo borrado aún no se ha confirmado', async () => {
-    const { repo } = await empezada();
+    const { repo, anfitrion } = await empezada();
     repo.borrarTarde = true;
-    await repo.enviar(['u1', 'saltar']);
+    await repo.enviar(saltar(anfitrion.g()));
     await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
     expect(repo.privados.at(-1).procesadas).toEqual(['k000', 'k001']);
     repo.borrarTarde = false;
@@ -399,13 +401,14 @@ describe('recuperación', () => {
 
   test('las acciones ya aplicadas antes de recargar se borran sin aplicarlas otra vez', async () => {
     const primera = await empezada();
-    await primera.repo.enviar(['u1', 'saltar']); // cuesta una ficha: aplicarla dos veces se notaría
+    const antes = structuredClone(primera.anfitrion.g());
+    await primera.repo.enviar(saltar(antes)); // cuesta una ficha: aplicarla dos veces se notaría
     const guardada = primera.repo.privados.at(-1);
     expect(guardada.procesadas).toEqual(['k000']);
     expect(guardada.equipos[0].fichas).toBe(1);
     // Se recarga antes de que se borre: la acción sigue en la sala.
     const repo = repoFalso({ estado: guardada });
-    await repo.enviar(['u1', 'saltar'], ['u1', 'confirmar', { pos: 0 }]);
+    await repo.enviar(saltar(antes), ['u1', 'confirmar', { pos: 0 }]);
     const { anfitrion } = await arrancar({ repo });
     expect(repo.borradas).toEqual(['k000', 'k001']);
     expect(anfitrion.g().equipos[0].fichas).toBe(1);
@@ -427,7 +430,7 @@ describe('varias pestañas', () => {
     expect(a.repo.estado).toEqual(guardada);
     expect(a.repo.privados).toHaveLength(privados);
     // y las acciones las aplica una sola pestaña
-    await a.repo.enviar(['u1', 'saltar']);
+    await a.repo.enviar(saltar(a.anfitrion.g()));
     expect(a.anfitrion.g().equipos[0].fichas).toBe(1);
     expect(a.repo.privados).toHaveLength(privados + 1);
   });
@@ -439,7 +442,7 @@ describe('varias pestañas', () => {
     await repo.guardarPrivadoSi(C, otra, 'otra'); // su aviso aún no ha llegado
     await repo.cambiarSala((s) => { s.publico = aPublico(otra); s.meta.estado = 'jugando'; });
     const empezando = anfitrion.empezar(); // reclama
-    repo.enviar(['u1', 'saltar']); // llega mientras reclama
+    repo.enviar(saltar(otra)); // llega mientras reclama
     repo.entregarPrivado(); // y ahora el aviso de la otra, y el suyo
     expect(await empezando).toEqual(LISTA);
     await esperar();
@@ -485,7 +488,7 @@ describe('varias pestañas', () => {
     const a = await empezada();
     // B lee privado y, antes de reclamar, A aplica y guarda una acción más.
     const arrancandoB = arrancarAnfitrion(C, a.repo, opcionesBucle());
-    await a.repo.enviar(['u1', 'saltar']); // cuesta una ficha
+    await a.repo.enviar(saltar(a.anfitrion.g())); // cuesta una ficha
     expect(a.repo.privados.at(-1).equipos[0].fichas).toBe(1);
     const b = await arrancandoB;
     expect(b.g().equipos[0].fichas).toBe(1); // no ha vuelto a la partida de antes
@@ -501,7 +504,7 @@ describe('varias pestañas', () => {
     a.repo.privadoTarde = true; // A no se entera del relevo a tiempo
     const b = await arrancar({ repo: a.repo });
     expect(a.alOtraPestana).not.toHaveBeenCalled();
-    await a.repo.enviar(['u1', 'saltar']);
+    await a.repo.enviar(saltar(a.anfitrion.g()));
     expect(a.repo.rechazadas).toHaveLength(1); // A lo intentó guardar y no pudo
     expect(a.alOtraPestana).toHaveBeenCalledTimes(1);
     expect(a.repo.estado.sesion).toBe(a.repo.reclamos.at(-1));

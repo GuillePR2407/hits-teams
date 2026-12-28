@@ -119,15 +119,13 @@ describe('candado de envío', () => {
 });
 
 describe('HTML del móvil', () => {
-  const sinAudio = (html) => html;
-
   test('antes de revelar no aparece ni el año, ni el título ni el artista de la carta en juego', () => {
     const g = partida(3);
     // Una carta que no coincide con ninguna de las líneas, para que cualquier rastro se note.
     g.carta = { ...g.carta, year: 1901, title: 'Canción secreta', artist: 'Artista secreto', portada: 'https://portada/secreta' };
     const { year, title, artist } = g.carta;
     const comprobar = (p, id) => {
-      const html = sinAudio(htmlPartidaMovil(p, queHago(p, id), { elegido: 0 }));
+      const html = htmlPartidaMovil(p, queHago(p, id), { elegido: 0 });
       expect(html).not.toContain(title);
       expect(html).not.toContain(artist);
       expect(html).not.toContain(String(year));
@@ -178,5 +176,18 @@ describe('HTML del móvil', () => {
     const p = publico(partida(), ['tarde']);
     expect(htmlPartidaMovil(p, queHago(p, null), {})).toContain('Turno de Azules');
     expect(htmlPartidaMovil(p, queHago(p, 'tarde'), {})).toContain('no cabe');
+    // También al revelar.
+    const g = partida();
+    R.confirmar(g, 0);
+    R.revelar(g);
+    const r = publico(g, ['tarde']);
+    expect(htmlPartidaMovil(r, queHago(r, 'tarde'), {})).toContain('no cabe');
+    expect(htmlPartidaMovil(r, queHago(r, null), {})).toContain('No tienes equipo');
+  });
+
+  test('sin publico (empieza o vuelve a la sala de espera) solo pide mirar la pantalla', () => {
+    const html = htmlPartidaMovil(null, queHago(null, 'e0'), {});
+    expect(html).toContain('Mira la pantalla de la sala');
+    expect(html).not.toContain('empezando');
   });
 });

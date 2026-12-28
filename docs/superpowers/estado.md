@@ -90,7 +90,7 @@ Son cosas que salieron en las revisiones y que les tocan a tareas futuras.
 - Hay que limpiar cada código por separado y borrar la entrada propia de `anfitriones` en otra escritura, porque un código caducado puede haberlo ocupado otra persona.
 
 **Fase 2**
-- Las reglas de `acciones/*/datos` solo admiten `pos`, `acierto`, `uid` y `comoEquipo`.
+- Las reglas de `acciones/*/datos` solo admiten `pos`, `acierto`, `uid`, `comoEquipo` y `carta` (la de `saltar`, R12).
 - Para el pulsador y las respuestas escritas habrá que añadir campos, con su prueba en el emulador, y volver a desplegar las reglas.
 
 **Pendientes menores** (los verá la revisión final de la fase 1):
