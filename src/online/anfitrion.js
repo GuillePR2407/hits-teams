@@ -4,9 +4,10 @@
 //
 // El juego concreto (reglas, canciones, qué se publica) lo pone un adaptador de juegos/, según meta.juego.
 //
-// Orden de escritura: cada función de escritura de repo.js espera a la sesión exactamente una vez
-// antes de escribir, así que las escrituras salen hacia Firebase en el mismo orden en que se llaman.
-// Todo lo que sigue cuenta con ello: privado, luego publico, luego borrar las acciones.
+// Varias pestañas: cada bucle firma lo que guarda con su `sesion`. Guardar es una transacción que solo
+// escribe si la partida sigue siendo de este bucle, y reclamarla (al recargar o al "Usar esta pestaña")
+// es otra que se queda con lo que haya en el servidor en ese momento. Así ninguna pestaña pisa lo que
+// otra ya ha guardado, y una acción solo se borra cuando lo que la aplica está guardado.
 import { JUEGOS } from './juegos/index.js';
 import { equiposDesdeSala, esMando } from './sala.js';
 
@@ -18,13 +19,13 @@ const no = (motivo) => ({ ok: false, motivo });
 export async function arrancarAnfitrion(c, repo, {
   alCambiar = () => {}, alFallar = () => {}, alOtraPestana = () => {}, cargar, juegos = JUEGOS,
 } = {}) {
-  // Cada bucle firma lo que guarda: si aparece otra firma, es que otra pestaña lleva la sala.
   const sesion = crypto.randomUUID();
-  const { estado, tokenMando } = await repo.leerPrivado(c);
   let g = null;
-  let yaAplicadas = new Set();
-  let porReclamar = false; // partida adoptada: hay que guardarla con la firma de este bucle
-  let esperandoEco = false; // hasta ver la propia firma, lo guardado es de antes de recargar
+  let duenio = false; // lo guardado en privado lleva la firma de este bucle
+  let reclamando = false;
+  let porPublicar = false; // partida adoptada: falta publicarla
+  let yaAplicadas = new Set(); // `procesadas` de la partida adoptada
+  const sinBorrar = new Set(); // acciones aplicadas y guardadas cuyo borrado aún no se ha confirmado
   const vistas = new Set(); // acciones ya atendidas: hasta que se borran, siguen llegando
   const concedidos = new Set(); // mandos ya dados en esta visita
   const locales = []; // acciones de la propia pantalla
@@ -34,6 +35,7 @@ export async function arrancarAnfitrion(c, repo, {
   let empezando = null;
   let estadoPuesto = false;
   let parado = false;
+  let soltar = [];
 
   const avisar = (f, ...args) => {
     try {
@@ -49,16 +51,38 @@ export async function arrancarAnfitrion(c, repo, {
   const cambiado = () => avisar(alCambiar, g);
   const juego = () => juegos[sala?.meta?.juego];
 
-  // `procesadas`: las acciones del último lote guardado. Si se recargó antes de borrarlas, ya están aplicadas.
-  function adoptar(guardado) {
-    const { procesadas = [], sesion: _firma, ...partida } = guardado;
-    g = partida;
-    g.rechazados ??= [];
-    yaAplicadas = new Set(procesadas);
-    porReclamar = true;
-    esperandoEco = true;
+  function parar() {
+    parado = true;
+    soltar.forEach((off) => off());
+    soltar = [];
   }
-  if (estado) adoptar(estado);
+  function ceder() {
+    if (parado) return;
+    parar();
+    avisar(alOtraPestana);
+  }
+
+  // Se queda con la partida que haya guardada. `procesadas` son las acciones que ya están aplicadas en
+  // ella pero que quizá aún no se han borrado: se borran sin aplicarlas otra vez.
+  async function reclamar() {
+    reclamando = true;
+    try {
+      const guardado = await repo.reclamarPrivado(c, sesion);
+      if (!guardado || parado) return false;
+      const { procesadas = [], sesion: _firma, ...partida } = guardado;
+      g = partida;
+      g.rechazados ??= [];
+      yaAplicadas = new Set(procesadas);
+      duenio = true;
+      porPublicar = true;
+      return true;
+    } finally {
+      reclamando = false;
+    }
+  }
+
+  const { estado, tokenMando } = await repo.leerPrivado(c);
+  if (estado) await reclamar(); // recargada: esta pestaña pasa a llevarla
 
   /* ---------- quién es quién ---------- */
   // Un equipo que ya no está en `equipos` no vale: ese jugador no tiene equipo.
@@ -72,13 +96,28 @@ export async function arrancarAnfitrion(c, repo, {
     .map(({ id, nombre }) => ({ id, nombre }));
 
   /* ---------- guardar ---------- */
-  // Primero lo privado: los móviles no ven nunca un estado que luego no esté guardado.
-  function guardar(lote = []) {
-    repo.guardarPrivado(c, { ...g, procesadas: lote, sesion }).catch(fallo('guardar'));
-    repo.publicar(c, { ...juego().aPublico(g), rechazados: g.rechazados }).catch(fallo('publicar'));
+  const publico = () => structuredClone({ ...juego().aPublico(g), rechazados: g.rechazados });
+
+  function borrar(key) {
+    sinBorrar.add(key);
+    repo.borrarAccion(c, key).then(() => sinBorrar.delete(key), fallo('borrar-accion'));
   }
 
-  // Si se recargó entre guardar la partida y marcar la sala, la sala sigue en espera.
+  // Primero se guarda; solo si se ha guardado se publica y se borran las acciones del lote. Si otra
+  // pestaña se ha quedado la partida, no se escribe nada y las acciones quedan para ella.
+  function guardar(lote = []) {
+    const procesadas = [...new Set([...sinBorrar, ...lote])];
+    const visible = publico(); // ahora: g sigue cambiando mientras se guarda
+    repo.guardarPrivadoSi(c, { ...g, procesadas, sesion }, sesion).then((guardada) => {
+      if (parado) return;
+      if (!guardada) return ceder();
+      duenio = true;
+      repo.publicar(c, visible).catch(fallo('publicar'));
+      lote.forEach(borrar);
+    }, fallo('guardar')); // sin borrar: al reintentar se vuelven a aplicar sobre lo último guardado
+  }
+
+  // Si se recargó entre marcar la sala y guardar la partida (o al revés), se pone al día.
   function ajustarEstado() {
     if (!g || estadoPuesto || juego().terminada(g) || sala.meta.estado === 'jugando') return;
     estadoPuesto = true;
@@ -145,13 +184,16 @@ export async function arrancarAnfitrion(c, repo, {
   }
 
   function paso() {
-    if (!sala?.meta || parado || (g && !juego())) return;
+    // Mientras se reclama la partida no se aplica nada: aún no se sabe cuál es la última.
+    if (!sala?.meta || parado || reclamando || (g && !juego())) return;
     const lote = [];
+    let cambio = false;
     try {
-      let cambio = sumarLlegados();
-      if (porReclamar && g) {
-        porReclamar = false;
-        cambio = true;
+      cambio = sumarLlegados();
+      if (porPublicar && g) {
+        porPublicar = false;
+        repo.publicar(c, publico()).catch(fallo('publicar'));
+        cambiado();
       }
       ajustarEstado();
       for (const accion of acciones) {
@@ -162,13 +204,12 @@ export async function arrancarAnfitrion(c, repo, {
       }
       while (locales.length) if (aplicarSeguro(locales.shift(), true)) cambio = true;
       atenderSolicitudes();
+    } finally {
+      // Siempre: una acción vista se guarda (y luego se borra) o, si no cambió nada, se borra ya.
       if (cambio && g) {
         guardar(lote);
         cambiado();
-      }
-    } finally {
-      // Siempre, y después de guardar: una acción vista y sin borrar se volvería a aplicar al recargar.
-      lote.forEach((key) => repo.borrarAccion(c, key).catch(fallo('borrar-accion')));
+      } else lote.forEach(borrar);
     }
   }
 
@@ -194,26 +235,26 @@ export async function arrancarAnfitrion(c, repo, {
 
   /* ---------- empezar ---------- */
   // Otra pestaña (o esta antes de recargar) ya la empezó: se adopta esa partida en vez de barajar otra.
+  // Si la sala parece empezada pero no hay partida guardada (se perdió al guardar), se crea una.
   const yaEnMarcha = () => sala.publico != null || (sala.meta.estado ?? 'espera') !== 'espera';
   async function adoptarDeFuera() {
-    const { estado: guardado } = await repo.leerPrivado(c);
-    if (parado) return no('ya-empezada');
-    if (!g && guardado) {
-      adoptar(guardado);
-      tick();
-    }
-    return g ? LISTA : no('ya-empezada');
+    if (!(await reclamar())) return false;
+    tick();
+    return true;
   }
 
   async function crear() {
     if (!sala?.meta) return no('pocos-equipos');
     const elegido = juego();
     if (!elegido) return no('juego-desconocido');
-    if (yaEnMarcha()) return adoptarDeFuera();
+    if (yaEnMarcha() && (await adoptarDeFuera())) return LISTA;
+    if (parado) return no('ya-empezada');
     const creada = await elegido.crear(equiposConJugadores, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
     if (parado) return no('ya-empezada');
     if (g) return LISTA;
-    if (yaEnMarcha()) return adoptarDeFuera();
+    if (yaEnMarcha() && (await adoptarDeFuera())) return LISTA;
+    if (parado) return no('ya-empezada');
+    if (g) return LISTA;
     if (creada.error) return no(creada.error);
     g = creada.g;
     g.rechazados = [];
@@ -234,25 +275,15 @@ export async function arrancarAnfitrion(c, repo, {
   }
 
   /* ---------- arranque ---------- */
-  let soltar = [];
-  function parar() {
-    parado = true;
-    soltar.forEach((off) => off());
-    soltar = [];
-  }
-
   // Una escucha puede avisar ya al engancharse (y hasta parar el bucle) antes de que estén todas.
   soltar = [
     repo.escucharSala(c, (s) => { sala = s; tick(); }),
     repo.escucharAcciones(c, (lista) => { acciones = lista; tick(); }),
     repo.escucharSolicitudes(c, (s) => { solicitudes = s; tick(); }),
+    // Otra firma en lo guardado: otra pestaña ha empezado la partida o se la ha quedado.
     repo.escucharPrivado(c, (guardado) => {
-      if (parado || !guardado) return;
-      if (guardado.sesion === sesion) esperandoEco = false;
-      else if (!esperandoEco) {
-        parar();
-        avisar(alOtraPestana);
-      }
+      if (parado || reclamando || !guardado || guardado.sesion === sesion) return;
+      if (duenio || !g) ceder();
     }),
   ];
   if (parado) parar();

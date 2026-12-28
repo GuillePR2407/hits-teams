@@ -1,8 +1,8 @@
 // Todo el acceso a Firebase. Los permisos están en database.rules.json.
 // Cada función que escribe espera a la sesión una sola vez y después escribe: así las escrituras salen
-// en el orden en que se llaman, y anfitrion.js cuenta con ello. Si se cambia, hay que mantenerlo.
+// en el orden en que se llaman (anfitrion.js publica y luego borra contando con ello).
 import {
-  get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update,
+  get, onDisconnect, onValue, push, ref, remove, runTransaction, serverTimestamp, set, update,
 } from 'firebase/database';
 import { iniciarFirebase, uidActual } from './firebase.js';
 import { generarCodigo, nombreLibre, normalizarNombre } from './sala.js';
@@ -196,6 +196,31 @@ export async function publicar(c, publico) {
 
 export async function guardarPrivado(c, g) {
   await escribir(nodo(`privado/${c}/estado`), JSON.stringify(g));
+}
+
+// Guarda la partida solo si sigue siendo de esta pestaña (o aún no hay ninguna). Es una transacción:
+// si otra pestaña la ha reclamado, no escribe nada y devuelve false.
+export async function guardarPrivadoSi(c, g, sesion) {
+  const texto = JSON.stringify(g); // ya: g sigue cambiando mientras se espera
+  await uidActual();
+  const { committed } = await runTransaction(nodo(`privado/${c}/estado`), (actual) => {
+    if (actual !== null && JSON.parse(actual).sesion !== sesion) return undefined; // de otra: no se toca
+    return texto;
+  }, { applyLocally: false });
+  return committed;
+}
+
+// Se queda con la partida guardada, la que haya en el servidor en ese momento, y la firma con su sesión.
+// Devuelve esa partida, o null si no hay ninguna.
+export async function reclamarPrivado(c, sesion) {
+  await uidActual();
+  const { committed, snapshot } = await runTransaction(nodo(`privado/${c}/estado`), (actual) => {
+    // La primera vez puede llegar null aunque haya algo: si es así, Firebase repite con lo de verdad.
+    if (actual === null) return null;
+    return JSON.stringify({ ...JSON.parse(actual), sesion });
+  }, { applyLocally: false });
+  const valor = snapshot.val();
+  return committed && valor ? JSON.parse(valor) : null;
 }
 
 // La partida guardada, cada vez que cambia (para ver si otra pestaña lleva la sala).

@@ -169,6 +169,23 @@ describe('repo', () => {
     expect(iniciarFirebase().db).not.toBe(ana.db);
   });
 
+  test('guardarPrivadoSi solo guarda si la partida es de esa sesión, y reclamarPrivado se la queda', async () => {
+    const otra = await anfitrion.crearSala({ juego: 'anio', opciones });
+    // sin partida: se puede guardar la primera, y reclamar no encuentra nada
+    expect(await anfitrion.reclamarPrivado(otra, 'b')).toBeNull();
+    expect((await anfitrion.leerPrivado(otra)).estado).toBeNull();
+    expect(await anfitrion.guardarPrivadoSi(otra, { ronda: 1, sesion: 'a' }, 'a')).toBe(true);
+    expect(await anfitrion.guardarPrivadoSi(otra, { ronda: 2, sesion: 'a' }, 'a')).toBe(true);
+    // B se la queda tal como está en el servidor
+    expect(await anfitrion.reclamarPrivado(otra, 'b')).toEqual({ ronda: 2, sesion: 'b' });
+    // A ya no puede guardar encima
+    expect(await anfitrion.guardarPrivadoSi(otra, { ronda: 3, sesion: 'a' }, 'a')).toBe(false);
+    expect((await anfitrion.leerPrivado(otra)).estado).toEqual({ ronda: 2, sesion: 'b' });
+    expect(await anfitrion.guardarPrivadoSi(otra, { ronda: 3, sesion: 'b' }, 'b')).toBe(true);
+    // y un jugador no puede ni reclamarla
+    await expect(ana.repo.reclamarPrivado(otra, 'x')).rejects.toThrow(/permission/i);
+  });
+
   test('salir libera la presencia y una reconexión no la recupera', async () => {
     const eva = await otroUsuario('eva');
     await eva.repo.unirse(codigo, 'Eva');
