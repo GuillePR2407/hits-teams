@@ -1,13 +1,22 @@
 // repo.js contra los emuladores: `npm run test:db` (necesita Java 21).
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { deleteApp, getApps } from 'firebase/app';
-import { goOffline, goOnline, onValue, ref, set } from 'firebase/database';
+import { get, goOffline, goOnline, onValue, ref, set } from 'firebase/database';
 import * as anfitrion from '../../src/online/repo.js';
 import { iniciarFirebase, uidActual } from '../../src/online/firebase.js';
+import { CADUCIDAD_MS } from '../../src/online/sala.js';
 
 // Otro usuario = otra copia de los módulos sobre una app de Firebase con su propio nombre (y sesión).
-async function otroUsuario(nombre) {
+// Con fallaLeer, las lecturas de las rutas que la cumplan se rechazan.
+async function otroUsuario(nombre, fallaLeer) {
   vi.resetModules();
+  if (fallaLeer) {
+    vi.doMock('firebase/database', async () => {
+      const real = await vi.importActual('firebase/database');
+      const get = (r) => (fallaLeer(r.toString()) ? Promise.reject(new Error('PERMISSION_DENIED')) : real.get(r));
+      return { ...real, get };
+    });
+  }
   vi.doMock('firebase/app', async () => {
     const real = await vi.importActual('firebase/app');
     return { ...real, initializeApp: (config) => real.initializeApp(config, nombre) };
@@ -15,6 +24,7 @@ async function otroUsuario(nombre) {
   const repo = await import('../../src/online/repo.js');
   const firebase = await import('../../src/online/firebase.js');
   vi.doUnmock('firebase/app');
+  vi.doUnmock('firebase/database');
   return { repo, uid: await firebase.uidActual(), db: firebase.iniciarFirebase().db };
 }
 
@@ -236,6 +246,73 @@ describe('repo', () => {
     parar();
     await reconectar(ian);
     expect((await jugadorEn(ian.uid)).conectado).toBe(false);
+  });
+
+  // Una sala de ese usuario, creada en el momento que se diga.
+  const sembrarSala = async (usuario, c, creada) => {
+    await set(ref(usuario.db, `salas/${c}/meta`), { anfitrion: usuario.uid, estado: 'espera', creada });
+    await set(ref(usuario.db, `privado/${c}`), { tokenMando: 't' });
+    await set(ref(usuario.db, `anfitriones/${usuario.uid}/${c}`), creada);
+  };
+  const valor = async (usuario, ruta) => (await get(ref(usuario.db, ruta))).val();
+  const vieja = () => Date.now() - 2 * CADUCIDAD_MS;
+
+  test('limpiarMisSalas borra mis salas caducadas y deja las demás', async () => {
+    const mia = await otroUsuario('mia');
+    await sembrarSala(mia, 'AAAA', vieja());
+    await sembrarSala(mia, 'BBBB', Date.now() - 1000);
+    // de CCCC solo queda la entrada: la sala ya se borró
+    await set(ref(mia.db, `anfitriones/${mia.uid}/CCCC`), vieja());
+
+    expect(await mia.repo.limpiarMisSalas()).toBe(2);
+
+    expect(await mia.repo.leerMeta('AAAA')).toBeNull();
+    expect(Object.keys(await valor(mia, `anfitriones/${mia.uid}`))).toEqual(['BBBB']);
+    expect(await mia.repo.leerMeta('BBBB')).toMatchObject({ anfitrion: mia.uid });
+    expect((await mia.repo.leerPrivado('BBBB')).tokenMando).toBe('t');
+    // lo privado solo lo lee el anfitrión de la meta: se recrea la sala para ver que no queda nada
+    await set(ref(mia.db, 'salas/AAAA/meta'), { anfitrion: mia.uid, creada: Date.now() - 1000 });
+    expect(await mia.repo.leerPrivado('AAAA')).toEqual({ estado: null, tokenMando: null });
+  });
+
+  test('limpiarMisSalas no toca una sala cuyo código ahora es de otro anfitrión', async () => {
+    const noa = await otroUsuario('noa');
+    const teo = await otroUsuario('teo');
+    await sembrarSala(teo, 'DDDD', vieja()); // caducada: las reglas dejarían que la borrase cualquiera
+    await set(ref(noa.db, `anfitriones/${noa.uid}/DDDD`), vieja());
+
+    expect(await noa.repo.limpiarMisSalas()).toBe(0);
+
+    expect(await teo.repo.leerMeta('DDDD')).toMatchObject({ anfitrion: teo.uid });
+    expect((await teo.repo.leerPrivado('DDDD')).tokenMando).toBe('t');
+    expect(await valor(noa, `anfitriones/${noa.uid}`)).toBeNull();
+  });
+
+  test('limpiarMisSalas: un código que falla no para a los demás', async () => {
+    const sol = await otroUsuario('sol', (ruta) => ruta.includes('/salas/EEEE/'));
+    await sembrarSala(sol, 'EEEE', vieja());
+    await sembrarSala(sol, 'FFFF', vieja());
+    const aviso = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await sol.repo.limpiarMisSalas()).toBe(1);
+
+    expect(aviso).toHaveBeenCalledOnce();
+    aviso.mockRestore();
+    expect(Object.keys(await valor(sol, `anfitriones/${sol.uid}`))).toEqual(['EEEE']);
+  });
+
+  test('crearSala limpia antes, y sigue adelante si la limpieza falla', async () => {
+    const paz = await otroUsuario('paz');
+    await sembrarSala(paz, 'GGGG', vieja());
+    const nueva = await paz.repo.crearSala({ juego: 'anio', opciones });
+    expect(await paz.repo.leerMeta('GGGG')).toBeNull();
+    expect(Object.keys(await valor(paz, `anfitriones/${paz.uid}`))).toEqual([nueva]);
+
+    const gil = await otroUsuario('gil', (ruta) => ruta.includes('/anfitriones/'));
+    const aviso = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await gil.repo.crearSala({ juego: 'anio', opciones })).toMatch(/^[A-HJ-NP-Z]{4}$/);
+    expect(aviso).toHaveBeenCalledOnce();
+    aviso.mockRestore();
   });
 
   test('escucharSala avisa si no puede escuchar', async () => {

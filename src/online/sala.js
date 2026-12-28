@@ -13,6 +13,10 @@ export function estadoDeSala(meta, ahora) {
   return ahora - meta.creada > CADUCIDAD_MS ? 'caducada' : 'abierta';
 }
 
+// Las de mis salas ({ [codigo]: creada }) que ya han caducado.
+export const salasCaducadas = (mias, ahora) =>
+  Object.entries(mias ?? {}).filter(([, creada]) => estadoDeSala({ creada }, ahora) === 'caducada').map(([c]) => c);
+
 export const esMando = (meta, uid) => !!uid && (meta?.anfitrion === uid || !!meta?.mandos?.[uid]);
 
 export const rolEnSala = (meta, uid) => (!!uid && meta?.anfitrion === uid ? 'pantalla' : 'jugador');

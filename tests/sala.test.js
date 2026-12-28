@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   ALFABETO, CADUCIDAD_MS, MAX_JUGADORES, equiposDesdeSala, esMando, estadoDeSala,
   equiposParaElegir, generarCodigo, nombreEquipoSugerido, nombreLibre, normalizarNombre, puedeEmpezar,
-  repartoEspera, rolEnSala, salaLlena, vistaJugador,
+  repartoEspera, rolEnSala, salaLlena, salasCaducadas, vistaJugador,
 } from '../src/online/sala.js';
 
 test('constantes', () => {
@@ -21,6 +21,13 @@ test('estadoDeSala', () => {
   expect(estadoDeSala(null, 0)).toBe('no-existe');
   expect(estadoDeSala({ creada: 0 }, CADUCIDAD_MS + 1)).toBe('caducada');
   expect(estadoDeSala({ creada: 0 }, 1000)).toBe('abierta');
+});
+
+test('salasCaducadas: solo los códigos de hace más de un día', () => {
+  const ahora = CADUCIDAD_MS * 2;
+  expect(salasCaducadas({ AAAA: 0, BBBB: ahora }, ahora)).toEqual(['AAAA']);
+  expect(salasCaducadas({ CCCC: ahora - CADUCIDAD_MS }, ahora)).toEqual([]);
+  expect(salasCaducadas(null, ahora)).toEqual([]);
 });
 
 test('normalizarNombre', () => {

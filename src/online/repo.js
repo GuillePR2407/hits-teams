@@ -5,7 +5,9 @@ import {
   get, onDisconnect, onValue, push, ref, remove, runTransaction, serverTimestamp, set, update,
 } from 'firebase/database';
 import { iniciarFirebase, uidActual } from './firebase.js';
-import { generarCodigo, nombreLibre, normalizarNombre } from './sala.js';
+import {
+  estadoDeSala, generarCodigo, nombreLibre, normalizarNombre, salasCaducadas,
+} from './sala.js';
 
 const INTENTOS = 5;
 const HIJOS = ['meta', 'equipos', 'jugadores', 'publico']; // salas/{c} entera no se puede leer
@@ -24,8 +26,36 @@ export async function leerMeta(c) {
   return leer(enSala(c, 'meta'));
 }
 
+// Borra una sala mía caducada y su entrada en anfitriones. Devuelve si ha borrado la sala.
+async function limpiarSala(uid, c, ahora) {
+  const meta = await leer(enSala(c, 'meta'));
+  // Con ese código, otro anfitrión puede haber creado una sala después: esa no se toca.
+  const mia = !meta || meta.anfitrion === uid;
+  // Si es mía pero nueva, la estoy creando ahora desde otra pestaña y la entrada aún es la vieja.
+  if (mia && estadoDeSala(meta, ahora) === 'abierta') return false;
+  // Las dos a la vez: las reglas miran la meta de antes de borrar.
+  if (mia) await update(nodo('/'), { [`salas/${c}`]: null, [`privado/${c}`]: null });
+  await remove(nodo(`anfitriones/${uid}/${c}`));
+  return mia;
+}
+
+// Borra mis salas caducadas y devuelve cuántas. La que falle se queda para otra vez.
+export async function limpiarMisSalas() {
+  const uid = await uidActual();
+  const mias = await leer(nodo(`anfitriones/${uid}`));
+  const ahora = await ahoraServidor();
+  const limpiadas = await Promise.all(salasCaducadas(mias, ahora).map((c) => limpiarSala(uid, c, ahora)
+    .catch((error) => {
+      console.error(`No se puede limpiar la sala ${c}`, error);
+      return false;
+    })));
+  return limpiadas.filter(Boolean).length;
+}
+
 export async function crearSala({ juego, opciones }) {
   const uid = await uidActual();
+  // Limpiar es un extra: si falla, la sala se crea igual.
+  await limpiarMisSalas().catch((error) => console.error('No se pueden limpiar las salas viejas', error));
   const meta = {
     anfitrion: uid,
     juego,
