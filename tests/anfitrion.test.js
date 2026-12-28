@@ -768,3 +768,69 @@ describe('volver a la sala de espera', () => {
     expect(a.alOtraPestana).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('estados coherentes (fix 1)', () => {
+  test('la revancha pide los equipos al adaptador, no los lee de la partida', async () => {
+    const equiposDe = vi.fn(() => [{ id: 'eb', nombre: 'Rojos' }, { id: 'ea', nombre: 'Azules' }]);
+    const { anfitrion } = await arrancar(
+      { estado: acabada(), sala: salaEn('final') },
+      { juegos: { anio: { ...juegoAnio, equiposDe } } },
+    );
+    expect(await anfitrion.revancha()).toEqual(LISTA);
+    expect(equiposDe).toHaveBeenCalledTimes(1);
+    expect(anfitrion.g().equipos.map((e) => e.id)).toEqual(['eb', 'ea']);
+  });
+
+  test('una revancha en una pestaña que no se ha enterado de que otra la tiene no cambia la sala ni se pinta', async () => {
+    const a = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    a.repo.privadoTarde = true;
+    const b = await arrancar({ repo: a.repo }); // b se la queda; a aún no lo sabe
+    a.alCambiar.mockClear();
+    expect(await a.anfitrion.revancha()).toEqual({ ok: false, motivo: 'otra-pestana' });
+    expect(a.repo.estados).toEqual([]);
+    expect(a.alCambiar).not.toHaveBeenCalled();
+    expect(a.alOtraPestana).toHaveBeenCalledTimes(1);
+    expect(b.anfitrion.g().fase).toBe('final');
+    expect(a.repo.estado.fase).toBe('final');
+  });
+
+  test('si alguien cambia el estado de la sala con la partida en marcha, el bucle lo vuelve a poner', async () => {
+    const { repo } = await arrancar({ estado: partidaGuardada(), sala: salaEn('jugando') });
+    await repo.cambiarSala((s) => { s.meta.estado = 'espera'; });
+    expect(repo.estados).toEqual(['jugando']);
+    // y otra vez: lo que cuenta es lo guardado en la sala, no lo último que escribió el bucle
+    await repo.cambiarSala((s) => { s.meta.estado = 'final'; });
+    expect(repo.estados).toEqual(['jugando', 'jugando']);
+    expect(repo.sala.meta.estado).toBe('jugando');
+  });
+
+  test('recargada a mitad de volver a la sala de espera: termina de limpiar la sala', async () => {
+    const sala = salaEn('final');
+    sala.publico = clon(aPublico(acabada()));
+    const { repo, anfitrion } = await arrancar({ sala }); // sin partida guardada: ya se había borrado
+    await vi.waitFor(() => expect(repo.estados).toEqual(['espera']));
+    expect(repo.sala.publico).toBeNull();
+    expect(anfitrion.g()).toBeNull();
+    expect(await anfitrion.empezar()).toEqual(LISTA);
+    expect(repo.estados).toEqual(['espera', 'jugando']);
+  });
+
+  test('sin partida guardada, una sala en juego no se toca: puede ser otra pestaña que la está creando', async () => {
+    const { repo } = await arrancar({ sala: salaEn('jugando') });
+    await esperar();
+    expect(repo.estados).toEqual([]);
+  });
+
+  test('si lo guardado es de otra pestaña, no limpia la sala', async () => {
+    const otra = arrancar({ estado: acabada(), sala: salaEn('final') });
+    const { repo } = await otra;
+    repo.privadoTarde = true; // la nueva lee null al arrancar, pero en el servidor hay una partida ajena
+    const guardado = repo.estado;
+    repo.leerPrivado = async () => ({ estado: null, tokenMando: TOKEN });
+    repo.reclamarPrivado = async () => null;
+    await arrancar({ repo });
+    await esperar();
+    expect(repo.estado).toEqual(guardado);
+    expect(repo.estados).toEqual([]);
+  });
+});

@@ -23,4 +23,6 @@ export const juegoAnio = {
   // true, o el motivo por el que no entra.
   sumarEquipo: (g, equipo) => R.anadirEquipo(g, equipo) || 'sin-cartas',
   terminada: (g) => g.fase === 'final',
+  // Los equipos de una partida, en su orden (su color), para la revancha.
+  equiposDe: (g) => g.equipos.map(({ id, nombre }) => ({ id, nombre })),
 };

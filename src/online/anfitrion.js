@@ -35,7 +35,8 @@ export async function arrancarAnfitrion(c, repo, {
   let empezando = null;
   let revanchando = null;
   let volviendo = null;
-  let estadoPuesto = null; // el último meta.estado que ha escrito este bucle
+  let estadoEnVuelo = null; // el meta.estado que este bucle está escribiendo
+  let limpiando = false;
   let parado = false;
   let soltar = [];
 
@@ -119,14 +120,38 @@ export async function arrancarAnfitrion(c, repo, {
     }, fallo('guardar')); // sin borrar: al reintentar se vuelven a aplicar sobre lo último guardado
   }
 
+  function ponerEstado(estado) {
+    estadoEnVuelo = estado;
+    return repo.ponerEstado(c, estado).catch(fallo('estado')).finally(() => {
+      if (estadoEnVuelo === estado) estadoEnVuelo = null;
+    });
+  }
+
   // meta.estado sigue a la partida: 'jugando' mientras dura y 'final' cuando el juego dice que ha
-  // terminado. También pone al día la sala si se recargó entre marcarla y guardar la partida (o al revés).
+  // terminado. Se compara con lo que hay en la sala: también la pone al día si se recargó entre marcarla y
+  // guardar la partida (o al revés), o si otro la ha cambiado.
   function ajustarEstado() {
     if (!g) return;
     const quiere = juego().terminada(g) ? 'final' : 'jugando';
-    if (estadoPuesto === quiere || sala.meta.estado === quiere) return;
-    estadoPuesto = quiere;
-    repo.ponerEstado(c, quiere).catch(fallo('estado'));
+    if (sala.meta.estado === quiere || estadoEnVuelo === quiere) return;
+    ponerEstado(quiere);
+  }
+
+  // Sin partida, una sala en 'final' es una vuelta a la sala de espera a medias (se recargó tras borrar la
+  // partida guardada): se termina. Solo si lo guardado sigue vacío o es de este bucle, por el mismo camino
+  // que guardar. Una sala en 'jugando' sin partida no se toca: puede ser otra pestaña que la está creando.
+  function terminarVuelta() {
+    if (g || limpiando || empezando || volviendo || sala.meta.estado !== 'final') return;
+    limpiando = true;
+    repo.guardarPrivadoSi(c, null, sesion)
+      .then((vacia) => (vacia && !parado && !g && !empezando ? dejarEnEspera() : null), fallo('estado'))
+      .finally(() => { limpiando = false; });
+  }
+
+  // Primero lo publicado y después el estado: si se recarga entre medias, la sala sigue en 'final'.
+  async function dejarEnEspera() {
+    await repo.publicar(c, null).catch(fallo('publicar'));
+    await ponerEstado('espera');
   }
 
   /* ---------- lo que cambia la partida ---------- */
@@ -201,6 +226,7 @@ export async function arrancarAnfitrion(c, repo, {
         cambiado();
       }
       ajustarEstado();
+      terminarVuelta();
       for (const accion of acciones) {
         if (vistas.has(accion.key)) continue;
         vistas.add(accion.key);
@@ -270,8 +296,7 @@ export async function arrancarAnfitrion(c, repo, {
   function estrenar(nueva) {
     g = nueva;
     g.rechazados = [];
-    estadoPuesto = 'jugando';
-    repo.ponerEstado(c, 'jugando').catch(fallo('estado'));
+    ponerEstado('jugando');
     guardar();
     cambiado();
     tick();
@@ -289,14 +314,28 @@ export async function arrancarAnfitrion(c, repo, {
   /* ---------- después de la partida ---------- */
   // Revancha: otra partida, barajada de nuevo, con los equipos de la que ha terminado (en su orden, así
   // conservan el color). Los que lleguen después entran como en cualquier partida.
+  // Hasta que la nueva no está guardada (sigue siendo de este bucle), ni se cambia la sala ni se pinta.
   async function nuevaPartida() {
     const vieja = g;
-    const equipos = () => vieja.equipos.map(({ id, nombre }) => ({ id, nombre }));
-    const creada = await juego().crear(equipos, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
+    const equipos = juego().equiposDe(vieja);
+    const creada = await juego().crear(() => equipos, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
     if (parado) return no('parada');
     if (g !== vieja) return no('otra-partida');
     if (creada.error) return no(creada.error);
-    estrenar(creada.g);
+    const nueva = Object.assign(creada.g, { rechazados: [] });
+    const guardada = await repo.guardarPrivadoSi(c, { ...nueva, procesadas: [...sinBorrar], sesion }, sesion);
+    if (parado) return no('parada');
+    if (!guardada) {
+      ceder();
+      return no('otra-pestana');
+    }
+    if (g !== vieja) return no('otra-partida');
+    g = nueva;
+    duenio = true;
+    ajustarEstado();
+    repo.publicar(c, publico()).catch(fallo('publicar'));
+    cambiado();
+    tick();
     return LISTA;
   }
 
@@ -328,12 +367,8 @@ export async function arrancarAnfitrion(c, repo, {
     }
     duenio = false;
     porPublicar = false;
-    estadoPuesto = 'espera';
     yaAplicadas = new Set();
-    await Promise.all([
-      repo.publicar(c, null).catch(fallo('publicar')),
-      repo.ponerEstado(c, 'espera').catch(fallo('estado')),
-    ]);
+    await dejarEnEspera();
     cambiado();
     tick();
     return LISTA;
