@@ -126,3 +126,11 @@ test('un corregir de la canción anterior no toca la nueva', () => {
   expect(procesarAccion(g, de(null, 'corregir', { carta: 1, respuesta: 0, parte: 'artista', valor: true }), mando())).toEqual({ ok: false, motivo: 'carta-vieja' });
   expect(g.jugadores[0].puntos).toBe(2);
 });
+test('un finTiempo de la canción anterior no revela la nueva', () => {
+  const g = nueva();
+  procesarAccion(g, de(null, 'revelar', { carta: 1 }), mando());
+  procesarAccion(g, de(null, 'siguiente', { carta: 1 }), mando());
+  expect(g.numero).toBe(2); expect(g.fase).toBe('sonando');
+  expect(procesarAccion(g, de(null, 'finTiempo', { carta: 1 }), mando())).toEqual({ ok: false, motivo: 'carta-vieja' });
+  expect(g.fase).toBe('sonando');
+});
