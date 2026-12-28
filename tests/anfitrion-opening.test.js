@@ -10,6 +10,8 @@ const LISTA = { ok: true };
 
 const op = (id, anime, anio) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg` });
 const CATALOGO = [...Array.from({ length: 8 }, (_, i) => op(i + 1, `A${i}`, 2011 + i)), ...Array.from({ length: 8 }, (_, i) => op(i + 101, `B${i}`, 2001 + i))];
+// Clásicos: la época por defecto ('todas', de 2000 en adelante) no los coge.
+const CLASICOS = [op(201, 'C0', 1986), op(202, 'C1', 1995)];
 const salaOpening = (opciones = { canciones: 5, modo: 'hablada', epoca: '2010s' }, jugadores = { u1: { nombre: 'Ana', conectado: true }, u2: { nombre: 'Leo', conectado: true }, m1: { nombre: 'Mando', conectado: true } }) =>
   ({ meta: { anfitrion: 'host', mandos: { m1: true }, juego: 'opening', opciones, estado: 'espera' }, equipos: null, jugadores, publico: null });
 
@@ -72,12 +74,13 @@ describe('empezar', () => {
     expect(repo.estados).toEqual(['jugando']);
     const p = repo.ultimoPublico();
     expect(p.juego).toBe('opening');
-    expect(p.actual).toEqual({ id: g.actual.id, audio: g.actual.audio });
+    expect(p.actual).toEqual({ id: g.actual.id }); // P11: sin audio
+    expect(JSON.stringify(p)).not.toContain('.ogg');
     expect(p.rechazados).toEqual([]);
   });
 
   test('sin época: todas las de 2000 en adelante', async () => {
-    const { anfitrion } = await empezada({ sala: salaOpening({ canciones: 15, modo: 'hablada' }) });
+    const { anfitrion } = await empezada({ sala: salaOpening({ canciones: 15, modo: 'hablada' }), catalogo: [...CLASICOS, ...CATALOGO] });
     const g = anfitrion.g();
     for (const o of [g.actual, ...g.mazo]) expect(o.anio).toBeGreaterThanOrEqual(2000);
     expect(g.total).toBe(15);
@@ -89,8 +92,9 @@ describe('empezar', () => {
   });
 
   test('sin jugadores no empieza', async () => {
-    const { repo, anfitrion } = await arrancar({ sala: salaOpening(undefined, {}) });
+    const { repo, anfitrion, cargar } = await arrancar({ sala: salaOpening(undefined, {}) });
     expect(await anfitrion.empezar()).toEqual({ ok: false, motivo: 'pocos-jugadores' });
+    expect(cargar).not.toHaveBeenCalled();
     expect(anfitrion.g()).toBeNull();
     expect(repo.estados).toEqual([]);
   });

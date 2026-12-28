@@ -84,13 +84,15 @@ test('aPublico no enseña la respuesta antes de tiempo', () => {
   const g = nueva();
   const p = aPublico(g);
   expect(p.mazo).toBeUndefined(); expect(p.restantes).toBe(2);
-  expect(p.actual).toEqual({ id: 1, audio: 'https://a.animethemes.moe/1.ogg' });
+  expect(p.actual).toEqual({ id: 1 }); // P11: el audio no, su nombre dice el anime
   expect(p.ranking.map((r) => r.puesto)).toEqual([1, 1]);
   expect(g.mazo).toHaveLength(2);
   procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando());
-  expect(aPublico(g).actual.cancion).toBe('Gurenge');
+  expect(aPublico(g).actual.cancion).toBe('Gurenge'); expect(aPublico(g).actual.audio).toBeUndefined();
   const h = nueva(); procesarAccion(h, de(null, 'revelar', { carta: 1 }), mando());
-  expect(aPublico(h).actual).toEqual(openings[0]);
+  const { audio, ...solucion } = openings[0];
+  expect(aPublico(h).actual).toEqual(solucion);
+  expect(JSON.stringify(aPublico(h))).not.toContain(audio);
 });
 test('en la pantalla final corregir se rechaza sin más', () => {
   const g = crearPartida(participantes, { modo: 'escrita' }, openings.slice(0, 1));

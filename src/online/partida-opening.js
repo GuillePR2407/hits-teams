@@ -66,12 +66,17 @@ export function pasarTiempo(g, ahora) {
   return R.cerrarVentana(g, ahora) || R.vencerTurno(g, ahora);
 }
 
-// Lo que ven todos: sin mazo, y sin la respuesta mientras no se revele ni el mando la enseñe.
+// Lo que ven todos: sin mazo, y sin la respuesta mientras no se revele ni el mando la enseñe. Nunca el audio
+// (P11): el nombre del fichero dice el anime (p. ej. AshitaNoJoe2-OP1.ogg); solo suena en la pantalla, que lo
+// lee de g.
 export function aPublico(g) {
   const { mazo, ...publico } = g;
   publico.restantes = mazo.length;
   publico.ranking = R.ranking(g);
   const visible = g.fase === 'revelada' || g.fase === 'final' || g.ronda.solucionVisible;
-  if (!visible && g.actual) publico.actual = { id: g.actual.id, audio: g.actual.audio };
+  if (g.actual) {
+    const { audio, ...solucion } = g.actual;
+    publico.actual = visible ? solucion : { id: g.actual.id };
+  }
   return publico;
 }

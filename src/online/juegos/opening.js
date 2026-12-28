@@ -7,6 +7,8 @@
 //   el audio): sus valores van pintados en el botón (data-carta, data-turno) y se leen con datosDelBoton (R14).
 // - La pantalla no pulsa ni responde: sus acciones no tienen uid ni hora (el anfitrión usaría su reloj) y
 //   las reglas las rechazan porque no es un jugador.
+// - publico nunca lleva actual.audio (P11: el nombre del fichero dice el anime). La pantalla de sala lee el
+//   audio de g (anfitrion.g().actual.audio y g.mazo[0]?.audio para precargar), nunca de publico.
 // - corregir puede fallar con el motivo 'puntos-negativos' (P9). El anfitrión descarta en silencio las
 //   acciones que no se aplican; si una vista quiere explicarlo, ese motivo sale de procesarAccion.
 import { cargarCatalogo, elegirMazo, MIN_OPENINGS } from '../../juego-opening/catalogo.js';
