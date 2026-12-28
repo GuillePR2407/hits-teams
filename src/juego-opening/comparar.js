@@ -59,7 +59,7 @@ const ordenado = (s) => s.split(' ').sort().join(' ');
 function parecidos(r, c) {
   if (cifras(r) && cifras(c) && cifras(r) !== cifras(c)) return false;
   const margen = tolerancia(c.length);
-  return distancia(r, c) <= margen || distancia(junto(r), junto(c)) <= margen;
+  return distancia(r, c) <= margen || distancia(junto(r), junto(c)) <= tolerancia(junto(c).length);
 }
 
 // Basta con acertar uno de los candidatos. Canción: acierta(x, [cancion]). Anime:
