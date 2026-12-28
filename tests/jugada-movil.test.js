@@ -185,6 +185,25 @@ describe('HTML del móvil', () => {
     expect(htmlPartidaMovil(r, queHago(r, null), {})).toContain('No tienes equipo');
   });
 
+  test('el mando sin equipo (o con uno que no cabe) puede ir a elegir uno', () => {
+    const p = publico(partida(), ['tarde']);
+    const boton = /data-a="elegir-equipo"/;
+    expect(htmlPartidaMovil(p, queHago(p, null), { mando: true })).toMatch(boton);
+    expect(htmlPartidaMovil(p, queHago(p, 'tarde'), { mando: true })).toMatch(boton);
+    expect(htmlPartidaMovil(p, queHago(p, null), {})).not.toMatch(boton);
+    expect(htmlPartidaMovil(p, queHago(p, 'e1'), { mando: true })).not.toMatch(boton);
+    expect(htmlPartidaMovil(p, queHago(p, 'pendiente'), { mando: true })).not.toMatch(boton); // ya va a entrar
+    const g = partida();
+    R.confirmar(g, 0);
+    R.revelar(g);
+    const r = publico(g);
+    expect(htmlPartidaMovil(r, queHago(r, null), { mando: true })).toMatch(boton);
+    g.fase = 'final';
+    g.ganador = 0;
+    const f = publico(g);
+    expect(htmlPartidaMovil(f, queHago(f, null), { mando: true })).not.toMatch(boton);
+  });
+
   test('sin publico (empieza o vuelve a la sala de espera) solo pide mirar la pantalla', () => {
     const html = htmlPartidaMovil(null, queHago(null, 'e0'), {});
     expect(html).toContain('Mira la pantalla de la sala');

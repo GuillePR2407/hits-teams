@@ -55,8 +55,11 @@ function htmlJugadores(sala, uid) {
 
 // p: el publico (o null); sala: la de escucharSala. Opciones: uid (no se expulsa a sí mismo), equipo (el
 // suyo, no se ofrece jugar por él), jugandoPor (id del equipo por el que juega ahora, o null), abierto (el
-// panel desplegado) y enviando (candado cerrado: no se manda otra acción de partida).
-export function htmlPanelMando(p, sala, { uid = null, equipo = null, jugandoPor = null, abierto = true, enviando = false } = {}) {
+// panel desplegado), enviando (candado cerrado: no se manda otra acción de partida) y jugarPor (false en la
+// vista de elegir equipo, donde no se juega).
+export function htmlPanelMando(p, sala, {
+  uid = null, equipo = null, jugandoPor = null, abierto = true, enviando = false, jugarPor = true,
+} = {}) {
   let cuerpo;
   if (!p) {
     cuerpo = (sala.meta?.estado ?? 'espera') === 'espera' ? htmlEspera(sala, enviando) : '<p class="nota">Preparando la partida…</p>';
@@ -66,7 +69,7 @@ export function htmlPanelMando(p, sala, { uid = null, equipo = null, jugandoPor 
     // R.pasarTurno solo vale mientras se coloca.
     cuerpo = `${htmlFase(p, enviando)}
       <div class="botones-mando"><md-outlined-button data-a="m-pasar" ${desactivado(enviando || p.fase !== 'colocar')}>Pasar el turno</md-outlined-button></div>
-      ${htmlJugarPor(p, equipo, jugandoPor, enviando)}`;
+      ${jugarPor ? htmlJugarPor(p, equipo, jugandoPor, enviando) : ''}`;
   }
   return `<details class="panel-mando" ${abierto ? 'open' : ''}>
       <summary class="title-medium">Anfitrión</summary>

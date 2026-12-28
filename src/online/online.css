@@ -104,6 +104,8 @@
 .crear-equipo .fallo { color: var(--md-sys-color-error); }
 .crear-equipo .fallo:empty { display: none; }
 .crear-equipo.lleno > :not(.acciones), .crear-equipo.lleno md-filled-button { display: none; }
+.espera-movil .volver-partida { margin-top: 0; }
+.espera-movil .volver-partida[hidden] { display: none; }
 
 /* ---------- pantalla de sala: partida del juego del año ---------- */
 /* Las piezas (disco, línea, revelación, final) son las de "Jugar aquí", en tema/base.css. Aquí se ajusta

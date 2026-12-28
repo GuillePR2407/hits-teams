@@ -11,7 +11,8 @@ import { ESPERA_MS } from './jugada.js';
 import { accionesMando, htmlPanelMando } from './mando.js';
 
 // Devuelve la función que desmonta la vista.
-export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
+// alVolverAPartida(): el mando, con la partida empezada, vuelve a ella sin elegir equipo.
+export function montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida } = {}) {
   let montada = true;
   let soltar = null;
   let ocupado = false; // una petición cada vez: dos toques seguidos no crean dos equipos
@@ -20,6 +21,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
   let abierto = true; // el panel del mando, desplegado
   let mandando = false; // una acción del mando cada vez
   let panelPintado = ''; // el HTML del panel del mando que hay ahora
+  let publico = null; // la partida, si ha empezado: el mando la lleva también desde aquí
 
   const app = document.createElement('main');
   app.className = 'pantalla-movil espera-movil';
@@ -30,6 +32,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
       <p class="nota nota-equipo"></p>
     </header>
     <div class="sitio-mando"></div>
+    <div class="acciones volver-partida" hidden><md-outlined-button data-a="a-partida">Volver a la partida</md-outlined-button></div>
     <ul class="opciones-equipo" aria-label="Equipos"></ul>
     <form class="crear-equipo" novalidate>
       <h2 class="title-medium">Crear equipo</h2>
@@ -51,6 +54,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
   const campo = app.querySelector('[name="equipo"]');
   const fallo = app.querySelector('.fallo');
   const sitioMando = app.querySelector('.sitio-mando');
+  const volverPartida = app.querySelector('.volver-partida');
   const avisar = crearAviso(app);
   const mandoActual = accionesMando(c);
   campo.addEventListener('input', () => { editado = true; campo.error = false; });
@@ -58,12 +62,15 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
 
   function pintar({ equipos, sinEquipo }, uid, sala) {
     // Solo si cambia: la sala avisa en cada cambio de conexión, y repintar el panel perdería un toque.
-    const panel = esMando(sala.meta, uid) ? htmlPanelMando(null, sala, { uid, abierto, enviando: mandando }) : '';
+    const empezada = (sala.meta?.estado ?? 'espera') !== 'espera';
+    const mando = esMando(sala.meta, uid);
+    publico = empezada ? sala.publico : null;
+    const panel = mando ? htmlPanelMando(publico, sala, { uid, abierto, enviando: mandando, jugarPor: false }) : '';
     if (panel !== panelPintado) sitioMando.innerHTML = panel;
     panelPintado = panel;
+    volverPartida.hidden = !(mando && empezada);
     const mio = equipos.find((e) => e.miembros.some((m) => m.uid === uid));
     const yo = [...equipos.flatMap((e) => e.miembros), ...sinEquipo].find((m) => m.uid === uid);
-    const empezada = (sala.meta?.estado ?? 'espera') !== 'espera';
     const { lista, cabenMas } = equiposParaElegir(equipos, empezada ? sala.publico : null);
     const rechazado = !!mio && !!sala.publico?.rechazados?.includes(mio.id);
     if (!empezada) {
@@ -138,7 +145,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
       mandando = false;
       if (montada) ultima?.();
     };
-    mandoActual[a](datos).then(() => {
+    mandoActual[a](datos, publico).then(() => {
       if (a === 'm-empezar') setTimeout(soltar, ESPERA_MS);
       else soltar();
     }, (error) => {
@@ -157,6 +164,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     const boton = ev.target.closest('[data-a]');
     const a = boton?.dataset.a;
     if (a === 'inicio') ir('#/');
+    else if (a === 'a-partida') alVolverAPartida?.();
     else if (mandoActual[a] && !boton.disabled) mandar(a, boton.dataset);
     else if (a === 'unirme' && boton.getAttribute('aria-pressed') !== 'true') {
       hacer(() => elegirEquipo(c, boton.dataset.id));

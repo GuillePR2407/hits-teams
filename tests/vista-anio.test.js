@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import * as R from '../src/juego-anio/reglas.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
 import { cancionQueSuena, duenoCarta, ocupanteHueco, ordenFinal, puedenRetar, veredicto } from '../src/ui/anio.js';
-import { htmlPartida, nadieConectado } from '../src/online/pantalla/partida.js';
+import { anuncioAusente, htmlPartida, nadieConectado } from '../src/online/pantalla/partida.js';
 import { esc } from '../src/ui/html.js';
 
 const sinAzar = () => 0.5;
@@ -158,6 +158,15 @@ describe('pantalla de sala: un equipo sin nadie conectado', () => {
     expect(botones(html)).toEqual(['audio', 'pasar', 'jugar-por']);
     expect(html).toContain('Jugar por Azules');
     expect(html).toContain('Pasar turno');
+  });
+
+  test('el aviso no es una región viva: se anuncia aparte, solo cuando cambia el equipo ausente', () => {
+    const g = partida();
+    expect(htmlPartida(g, { ausente: true })).not.toContain('role="status"');
+    expect(anuncioAusente(g, true)).toBe('Nadie de Azules está conectado');
+    expect(anuncioAusente(g, false)).toBe('');
+    g.turno = 1;
+    expect(anuncioAusente(g, true)).toBe('Nadie de Rojos está conectado');
   });
 
   test('jugando por ellos, los huecos se tocan en la pantalla', () => {

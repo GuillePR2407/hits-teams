@@ -71,15 +71,16 @@ export function nombreEquipoSugerido(jugador, usados) {
 
 // Qué ve un móvil que ya tiene nombre en la sala: 'espera' (elegir equipo) o 'partida'. Con la partida
 // empezada, quien no tiene equipo, o tiene uno que la pantalla no ha podido meter (publico.rechazados), va
-// a elegirlo: un equipo nuevo entra en la partida al llegar. Al acabar, todos ven el final; el mando sigue
-// en la partida aunque no juegue, para llevarla.
-export function vistaJugador(sala, uid) {
+// a elegirlo: un equipo nuevo entra en la partida al llegar. Al acabar, todos ven el final. El mando sin
+// equipo sigue en la partida, para llevarla, salvo que pida elegir uno (elegir: "Unirme a un equipo").
+export function vistaJugador(sala, uid, { elegir = false } = {}) {
   const estado = sala.meta?.estado ?? 'espera';
   if (estado === 'espera') return 'espera';
-  if (estado === 'final' || esMando(sala.meta, uid)) return 'partida';
+  if (estado === 'final') return 'partida';
   const equipo = sala.jugadores?.[uid]?.equipo;
   const valido = !!equipo && Object.hasOwn(sala.equipos ?? {}, equipo);
-  return valido && !sala.publico?.rechazados?.includes(equipo) ? 'partida' : 'espera';
+  if (valido && !sala.publico?.rechazados?.includes(equipo)) return 'partida';
+  return esMando(sala.meta, uid) && !elegir ? 'partida' : 'espera';
 }
 
 // Los equipos que se pueden elegir (los de repartoEspera), cada uno con su color y si ya juega. Sin partida

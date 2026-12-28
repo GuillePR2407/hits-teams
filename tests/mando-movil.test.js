@@ -130,3 +130,13 @@ test('jugar por: solo un equipo de la partida, y no al acabar', () => {
   expect(equipoJugadoPor(null, 'e1')).toBeNull();
   expect(equipoJugadoPor({ ...p, fase: 'final' }, 'e1')).toBeNull();
 });
+
+describe('panel del mando en la vista de elegir equipo', () => {
+  test('sin "Jugar por" (allí no se juega), pero con el resto de la partida', () => {
+    const p = publico(partida());
+    const html = htmlPanelMando(p, sala(), { uid: 'm1', jugarPor: false });
+    expect(botones(html)).toContain('m-pasar');
+    expect(botones(html)).not.toContain('m-jugar-por');
+    expect(html).not.toContain('Jugar por otro equipo');
+  });
+});

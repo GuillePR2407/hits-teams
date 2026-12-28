@@ -158,6 +158,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     let entrando = false;
     let dentro = false; // mi nodo en jugadores estaba en el último cambio
     let sacado = false; // ha desaparecido (expulsar, R9): se avisa hasta que toca "Volver a entrar"
+    let elegir = false; // el mando sin equipo ha pedido elegir uno en esta partida
     let pedido = false; // el token de mando ya se ha enviado en esta visita
 
     // Con ?mando=token (el QR de la pantalla), ya dentro de la sala se pide el mando (R7). Cuando llega, el
@@ -189,19 +190,25 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       if (dentro && !nombre) sacado = true;
       dentro = !!nombre;
       if (!nombre && salaLlena(sala.jugadores, uid)) nombre = '';
-      const modo = vistaJugador(sala, uid);
+      if (sala.meta.estado !== 'jugando') elegir = false;
+      const modo = vistaJugador(sala, uid, { elegir });
       const vista = nombre ? `${modo}:${nombre}` : sacado ? 'sacado' : nombre;
       if (vista === visto) return;
       visto = vista;
       const alFallar = () => pintarError('fallo');
       if (vista === 'sacado') pintarSacado();
       else if (nombre === '') pintarError('llena');
-      else if (nombre && modo === 'espera') cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar }));
-      else if (nombre) cambiarVista(() => montarPartidaMovil(contenedor, c, uid, { alFallar }));
+      else if (nombre && modo === 'espera') cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida: () => cambiarElegir(false) }));
+      else if (nombre) cambiarVista(() => montarPartidaMovil(contenedor, c, uid, { alFallar, alElegirEquipo: () => cambiarElegir(true) }));
       else {
         cambiarVista(null);
         montarUnirse(contenedor, c, entrar);
       }
+    }
+
+    function cambiarElegir(si) {
+      elegir = si;
+      actualizar();
     }
 
     // Expulsar es sacar, no vetar: se puede volver a entrar, como un jugador más.

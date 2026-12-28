@@ -30,6 +30,10 @@ export function nadieConectado(g, sala) {
   return !equiposDesdeSala(sala.equipos, sala.jugadores).some((e) => e.id === id && e.conectados > 0);
 }
 
+// Lo que se anuncia (lector de pantalla) cuando un equipo se queda sin nadie: el aviso se repinta con la
+// partida, así que no es una región viva; esto va en una aparte y solo cambia si cambia el equipo ausente.
+export const anuncioAusente = (g, ausente) => (ausente ? `Nadie de ${R.activo(g).nombre} está conectado` : '');
+
 // La pantalla juega por el equipo en turno: los huecos se tocan aquí, como en su móvil.
 function htmlJugarPor(g, elegido) {
   const e = R.activo(g);
@@ -53,7 +57,7 @@ function htmlColocar(g, { ausente, jugandoPor, elegido }) {
   const nota = ausente ? 'Su móvil no está conectado.' : 'Elegid en el móvil dónde va esta canción.';
   return `${htmlEscucha(g.turno, `Turno de ${nombre}`, nota)}
     ${htmlLinea(e.linea, huecoQuieto)}
-    ${ausente ? `<div class="panel aviso-ausente" role="status">
+    ${ausente ? `<div class="panel aviso-ausente">
         <p class="title-large">Nadie de ${nombre} está conectado</p>
         <p class="nota">Podéis pasar su turno o jugar por ellos tocando los huecos en esta pantalla.</p>
         <div class="acciones">
@@ -108,6 +112,10 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
     alError: () => avisar('No se pudo reproducir la canción. Revisa la conexión y tocad el disco.'),
   });
   const avisar = crearAviso(contenedor);
+  const anuncio = document.createElement('p');
+  anuncio.className = 'visualmente-oculto';
+  anuncio.setAttribute('role', 'status');
+  contenedor.append(anuncio);
   let g = null;
   let ocupado = null; // 'revancha' | 'espera' mientras el anfitrión lo hace
   let sonando = null;
@@ -134,6 +142,8 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
     if (!montada || !nueva) return;
     g = nueva;
     ausente = nadieConectado(g, sala);
+    const texto = anuncioAusente(g, ausente);
+    if (anuncio.textContent !== texto) anuncio.textContent = texto;
     // Jugar por un equipo dura su turno y mientras siga sin nadie: si vuelve alguien, juega desde su móvil.
     if (por && (!ausente || por.turno !== R.numeroTurno(g) || por.id !== R.activo(g).id)) por = null;
     const ahora = `${g.fase}|${R.numeroTurno(g)}|${g.carta?.id}`;
@@ -204,7 +214,7 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
   const soltarSala = escucharSala(codigo, (nueva) => {
     sala = nueva;
     if (montada && g && nadieConectado(g, sala) !== ausente) pintar();
-  });
+  }, (error) => console.error('La pantalla no puede seguir quién está conectado', error));
 
   return {
     pintar,

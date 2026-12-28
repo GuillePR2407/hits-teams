@@ -63,11 +63,15 @@ function notaSinEquipo(q) {
   return 'No tienes equipo en esta partida. Mira la pantalla para seguirla.';
 }
 
-function htmlEsperar(p, q) {
+// El mando sin equipo en la partida (o con uno que no cabe) puede ir a elegir uno; el panel sigue abajo.
+const htmlElegirEquipo = (q, mando) => (mando && (!q.conEquipo || q.rechazado)
+  ? '<div class="acciones"><md-outlined-button data-a="elegir-equipo">Unirme a un equipo</md-outlined-button></div>' : '');
+
+function htmlEsperar(p, q, mando) {
   const e = R.activo(p);
   const nombre = esc(e.nombre);
   if (q.mio < 0) {
-    return `${htmlTitulo(`Turno de ${nombre}`, notaSinEquipo(q))}`;
+    return `${htmlTitulo(`Turno de ${nombre}`, notaSinEquipo(q))}${htmlElegirEquipo(q, mando)}`;
   }
   const mia = p.equipos[q.mio];
   if (p.fase === 'colocar') {
@@ -101,7 +105,7 @@ function htmlRevelada(p, q, mando) {
     ? `Márcalo abajo, en Anfitrión: ¿${esc(R.activo(p).nombre)} dijo bien el título y el artista?`
     : `En la pantalla se marca si ${esc(R.activo(p).nombre)} dijo bien el título y el artista.`)}
     ${mia ? `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(mia.linea, null, mia.linea.find((x) => x.id === c.id))}`
-      : `<p class="nota">${notaSinEquipo(q)}</p>`}`;
+      : `<p class="nota">${notaSinEquipo(q)}</p>${htmlElegirEquipo(q, mando)}`}`;
 }
 
 const htmlFinal = (p) => `<section class="final">${htmlGanador(p)}
@@ -117,7 +121,7 @@ export function htmlPartidaMovil(p, q, estado = {}) {
     cargando: () => htmlTitulo('Mira la pantalla de la sala'),
     colocar: () => htmlColocar(p, q, { elegido, enviando }),
     retar: () => htmlRetar(p, q, { elegido, enviando }),
-    esperar: () => htmlEsperar(p, q),
+    esperar: () => htmlEsperar(p, q, mando),
     revelada: () => htmlRevelada(p, q, mando),
     final: () => htmlFinal(p),
   }[q.vista]();
@@ -128,7 +132,8 @@ export function htmlPartidaMovil(p, q, estado = {}) {
 const momento = (p, q) => (p ? `${q.vista}|${p.ronda}|${p.turno}|${p.carta?.id}|${q.mio}` : '');
 
 // Devuelve la función que desmonta la vista.
-export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
+// alElegirEquipo(): el mando sin equipo pide ir a elegir uno.
+export function montarPartidaMovil(contenedor, c, uid, { alFallar, alElegirEquipo } = {}) {
   let montada = true;
   let p = null;
   let sala = null;
@@ -206,6 +211,7 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     ...accionesMando(c, enviar),
     'm-expulsar': expulsar,
     'm-jugar-por': (d) => { jugandoPor = d.v || null; pintar(); },
+    'elegir-equipo': () => alElegirEquipo?.(),
   };
   app.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');

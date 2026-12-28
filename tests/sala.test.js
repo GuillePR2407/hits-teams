@@ -156,6 +156,17 @@ describe('con la partida empezada', () => {
     expect(vistaJugador(sala('jugando', {}, { meta: { mandos: { yo: true } } }), 'yo')).toBe('partida');
   });
 
+  test('vistaJugador: el mando sin equipo va a elegirlo solo si lo pide', () => {
+    const mando = { meta: { mandos: { yo: true } } };
+    expect(vistaJugador(sala('jugando', {}, mando), 'yo', { elegir: true })).toBe('espera');
+    const rechazado = { ...mando, publico: { rechazados: ['n'] } };
+    expect(vistaJugador(sala('jugando', { equipo: 'n' }, rechazado), 'yo')).toBe('partida');
+    expect(vistaJugador(sala('jugando', { equipo: 'n' }, rechazado), 'yo', { elegir: true })).toBe('espera');
+    // En cuanto tiene un equipo que juega, vuelve a la partida.
+    expect(vistaJugador(sala('jugando', { equipo: 'a' }, mando), 'yo', { elegir: true })).toBe('partida');
+    expect(vistaJugador(sala('final', {}, mando), 'yo', { elegir: true })).toBe('partida');
+  });
+
   const reparto = repartoEspera(equipos, {});
 
   test('equiposParaElegir: en la sala de espera, todos y el color por orden', () => {
