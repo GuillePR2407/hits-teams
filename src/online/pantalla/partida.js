@@ -12,6 +12,7 @@ import {
 import { escucharSala } from '../repo.js';
 import { equiposDesdeSala } from '../sala.js';
 import { datosJugada, queHago } from '../movil/jugada.js';
+import { crearDespues, htmlBotonesFinal } from './final.js';
 
 const NO_REVANCHA = {
   'sin-canciones': 'No hay bastantes canciones con las opciones de esta sala.',
@@ -96,12 +97,8 @@ function htmlRetos(g) {
 }
 
 function htmlFinal(g, ocupado) {
-  const cargando = ocupado === 'revancha';
   return `<div class="final"><header>${htmlGanador(g)}</header>
-    <div class="acciones">
-      <md-filled-button data-a="revancha" ${ocupado ? 'disabled' : ''}>${cargando ? 'Cargando canciones…' : 'Jugar la revancha'}</md-filled-button>
-      <md-outlined-button data-a="espera" ${ocupado ? 'disabled' : ''}>Volver a la sala de espera</md-outlined-button>
-    </div>
+    ${htmlBotonesFinal(ocupado)}
     ${htmlRanking(g)}</div>`;
 }
 
@@ -175,20 +172,13 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
     pintarAudio();
   }
 
-  async function despues(que, hacer, fallo) {
-    ocupado = que;
-    pintar();
-    try {
-      const { ok, motivo } = await hacer();
-      if (!ok && motivo !== 'parada' && motivo !== 'otra-pestana') avisar(fallo[motivo] ?? fallo.otro);
-    } catch (error) {
-      console.error(`No se ha podido: ${que}`, error);
-      avisar(fallo.error);
-    } finally {
-      ocupado = null;
+  const despues = crearDespues({
+    alOcupado: (que) => {
+      ocupado = que;
       pintar();
-    }
-  }
+    },
+    avisar,
+  });
 
   // Jugando por el equipo en turno: lo mismo que su móvil, con comoEquipo (la pantalla es mando).
   const jugarPor = (tipo, extra = {}) => por && anfitrion.accionLocal(tipo, datosJugada(tipo, g, { pos: elegido, jugandoPor: por.id, ...extra }));

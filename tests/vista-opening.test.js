@@ -1,0 +1,123 @@
+import { describe, expect, test } from 'vitest';
+import * as R from '../src/juego-opening/reglas.js';
+import { crearPartida, procesarAccion } from '../src/online/partida-opening.js';
+import { datosDelBoton } from '../src/online/pantalla/partida.js';
+import { datosPuntuar, htmlOpening } from '../src/online/pantalla/opening.js';
+import { htmlBotonesFinal } from '../src/online/pantalla/final.js';
+
+const op = (id, artistas = ['LiSA']) => ({
+  id, anime: `Anime ${id}`, ingles: null, sinonimos: [], cancion: `Canción ${id}`, artistas, anio: 2019, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg`,
+});
+const participantes = [{ id: 'u1', nombre: 'Ana' }, { id: 'u2', nombre: 'Leo <b>' }];
+const nueva = (modo = 'hablada', openings = [op(1), op(2), op(3)]) => crearPartida(participantes, { canciones: 15, modo, epoca: 'todas' }, openings);
+const mando = { esMando: true, ahora: 0 };
+const botones = (html) => [...html.matchAll(/data-a="([^"]+)"/g)].map(([, a]) => a);
+const boton = (html, a) => {
+  const [b] = html.match(new RegExp(`<[^>]*data-a="${a}"[^>]*>`));
+  return Object.fromEntries([...b.matchAll(/data-(turno|carta|marcas)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+};
+// Ana pulsa y la ventana se cierra: le toca responder.
+const turnoDeAna = (g) => {
+  R.pulsar(g, 'u1', 0, 0);
+  R.cerrarVentana(g, R.VENTANA_MS);
+  return g;
+};
+
+describe('pantalla de sala del opening', () => {
+  test('sonando: canción N de T, partes sin texto, bloqueados atenuados, nombres escapados', () => {
+    const g = nueva();
+    g.ronda.bloqueados.push('u2', 'expulsado'); // un uid que ya no está en la partida
+    const html = htmlOpening(g, { codigo: 'ABCD' });
+    expect(html).toContain('Canción 1 de 3');
+    expect(html).toContain('¡Pulsa en tu móvil!');
+    expect(html).toContain('Leo &lt;b&gt;');
+    expect(html).toMatch(/class="[^"]*bloqueado[^"]*"[^>]*>[\s\S]*?Leo &lt;b&gt;/);
+    expect(html).not.toContain('Canción 1</'); // el título del opening no se ve
+    expect(html).not.toContain('Anime 1');
+    expect(botones(html)).toEqual(['audio', 'revelar']);
+    expect(boton(html, 'revelar')).toEqual({ carta: '1' });
+  });
+
+  test('las partes: sin artistas, no hay chip ni marca del artista (P4)', () => {
+    const g = nueva('hablada', [op(1, []), op(2)]);
+    expect(htmlOpening(g)).not.toContain('Artista');
+    turnoDeAna(g);
+    const html = htmlOpening(g);
+    expect(html).toContain('Responde: Ana');
+    expect(html).not.toContain('Artista');
+    expect(html).toContain('Anime +3');
+  });
+
+  test('pulsado: han pulsado', () => {
+    const g = nueva();
+    R.pulsar(g, 'u1', 0, 0);
+    expect(htmlOpening(g)).toContain('¡Han pulsado!');
+  });
+
+  test('respondiendo hablada: puntuar envía lo marcado al pintar, una sola vez', () => {
+    const g = turnoDeAna(nueva());
+    const html = htmlOpening(g, { marcas: ['cancion', 'anime'] });
+    expect(botones(html)).toEqual(['audio', 'verRespuesta', 'marca', 'marca', 'marca', 'puntuar', 'revelar']);
+    expect(html).toContain('Responde: Ana');
+    expect(boton(html, 'verRespuesta')).toEqual({ carta: '1' });
+    const datos = datosPuntuar(boton(html, 'puntuar'));
+    expect(datos).toEqual({ carta: 1, turno: 0, cancion: true, artista: false, anime: true });
+    expect(procesarAccion(g, { uid: null, tipo: 'puntuar', datos }, mando).ok).toBe(true);
+    expect(procesarAccion(g, { uid: null, tipo: 'puntuar', datos }, mando)).toEqual({ ok: false, motivo: 'turno-viejo' });
+    expect(g.jugadores[0].puntos).toBe(5);
+  });
+
+  test('ver respuesta enseña la solución', () => {
+    const g = turnoDeAna(nueva());
+    expect(htmlOpening(g)).not.toContain('Anime 1');
+    R.verRespuesta(g);
+    const html = htmlOpening(g);
+    expect(html).toContain('Anime 1');
+    expect(botones(html)).not.toContain('verRespuesta');
+  });
+
+  test('respondiendo escrita: está escribiendo, sin marcas', () => {
+    const g = turnoDeAna(nueva('escrita'));
+    const html = htmlOpening(g);
+    expect(html).toContain('Ana está escribiendo…');
+    expect(botones(html)).toEqual(['audio', 'revelar']);
+  });
+
+  test('revelada: solución, respuestas y siguiente con la carta pintada', () => {
+    const g = turnoDeAna(nueva());
+    R.puntuar(g, { anime: true });
+    R.revelar(g);
+    const html = htmlOpening(g);
+    expect(html).toContain('Anime 1');
+    expect(html).toContain('Canción 1');
+    expect(html).toContain('(+3)');
+    const datos = datosDelBoton(boton(html, 'siguiente'));
+    expect(datos).toEqual({ carta: 1 });
+    expect(procesarAccion(g, { uid: null, tipo: 'siguiente', datos }, mando).ok).toBe(true);
+    expect(procesarAccion(g, { uid: null, tipo: 'siguiente', datos }, mando)).toEqual({ ok: false, motivo: 'carta-vieja' });
+    expect(g.numero).toBe(2);
+  });
+
+  test('revelada: la respuesta de un expulsado no rompe la lista', () => {
+    const g = turnoDeAna(nueva());
+    R.quitarJugador(g, 'u1');
+    R.revelar(g);
+    expect(() => htmlOpening(g)).not.toThrow();
+  });
+
+  test('final: ranking con puestos y los botones de siempre', () => {
+    const g = nueva();
+    g.jugadores[1].puntos = 4;
+    g.fase = 'final';
+    const html = htmlOpening(g);
+    expect(html).toMatch(/1\.[\s\S]*Leo &lt;b&gt;[\s\S]*2\.[\s\S]*Ana/);
+    expect(botones(html)).toEqual(['revancha', 'espera']);
+    expect(htmlOpening(g, { ocupado: 'revancha' })).toContain('Preparando los openings…');
+  });
+
+  test('htmlBotonesFinal', () => {
+    expect(botones(htmlBotonesFinal(null))).toEqual(['revancha', 'espera']);
+    expect(htmlBotonesFinal('revancha')).toContain('Cargando canciones…');
+    expect(htmlBotonesFinal('espera')).toMatch(/data-a="revancha" disabled/);
+  });
+});

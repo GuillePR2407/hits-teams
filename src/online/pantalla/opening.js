@@ -1,0 +1,289 @@
+// Pantalla de sala, partida de Adivina el opening: lo que mira todo el grupo. Suena el opening, se ve quién
+// ha pulsado y quién responde, la solución y el marcador. Los jugadores pulsan y responden desde el móvil;
+// aquí la pantalla (que es el anfitrión) puntúa lo que se dice en voz alta y pasa de canción. Nunca pulsa
+// ni responde por nadie.
+//
+// El audio sale de g (anfitrion.g()), nunca de publico (P11: el nombre del fichero dice el anime).
+import {
+  FRAGMENTO_MS, PARTES, PUNTOS, TIEMPO_HABLADA_MS, candidatos, ranking,
+} from '../../juego-opening/reglas.js';
+import { esc, crearAviso, enfocar } from '../../ui/html.js';
+import { color } from '../../ui/linea.js';
+import { crearReproductor, htmlDisco, pintarDisco } from '../../ui/reproductor.js';
+import { NOMBRE_PARTE, htmlSolucion, textoResultado } from '../../ui/opening.js';
+import { datosDelBoton, recienPintado } from './partida.js';
+import { crearDespues, htmlBotonesFinal } from './final.js';
+
+const NO_REVANCHA = {
+  'sin-openings': 'No hay bastantes openings de esa época.',
+  'pocos-jugadores': 'Hace falta al menos un jugador en la sala.',
+  otro: 'No se ha podido empezar la revancha.',
+};
+const SIN_AUDIO = 'No se pudo cargar el audio de este opening. Si pasa con todos, prueba la pantalla en Chrome, Edge o Firefox.';
+const EN_JUEGO = ['sonando', 'pulsado', 'respondiendo'];
+const DE_PARTIDA = new Set(['verRespuesta', 'puntuar', 'revelar', 'siguiente']);
+// Quien ya no está en g.jugadores: expulsado (su respuesta y su bloqueo siguen en la ronda).
+const SIN_NOMBRE = 'Un jugador que ha salido';
+
+// Lo que cambia la partida y la vista ya ha pintado: las marcas locales se borran y R14 cuenta desde aquí.
+export const claveVista = (g) => `${g.fase}|${g.numero}|${g.ronda?.respuestas.length ?? 0}`;
+
+const nombreDe = (g, uid) => g.jugadores.find((j) => j.uid === uid)?.nombre ?? SIN_NOMBRE;
+const indiceDe = (g, uid) => Math.max(0, g.jugadores.findIndex((j) => j.uid === uid));
+// Las partes que tiene este opening: sin intérprete no hay artista (P4).
+const partesDe = (opening) => PARTES.filter((p) => candidatos(opening, p).length > 0);
+const conCarta = (g) => `data-carta="${g.actual.id}"`;
+
+// Lo que envía "Confirmar": la carta, el turno y las marcas que tenía al pintarlo.
+export function datosPuntuar(d) {
+  const marcas = (d.marcas ?? '').split(',');
+  return {
+    ...datosDelBoton(d),
+    cancion: marcas.includes('cancion'),
+    artista: marcas.includes('artista'),
+    anime: marcas.includes('anime'),
+  };
+}
+
+// Por puntos, con el color de cada uno por su orden en g.jugadores (R11). Los bloqueados en esta canción,
+// atenuados; quien responde, resaltado.
+function htmlMarcador(g) {
+  const { bloqueados = [], turno } = g.ronda;
+  return `<ul class="marcador marcador-opening" aria-label="Marcador">${ranking(g).map((j) => {
+    const clases = [bloqueados.includes(j.uid) && 'bloqueado', turno?.uid === j.uid && 'activo'].filter(Boolean).join(' ');
+    return `<li class="${clases}" style="${color(indiceDe(g, j.uid))}"${turno?.uid === j.uid ? ' aria-current="true"' : ''}>
+      <b>${esc(j.nombre)}</b><span class="datos">${j.puntos} ${j.puntos === 1 ? 'punto' : 'puntos'}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+// Las partes que quedan por acertar, sin decir cuáles son: marcadas las que ya ha acertado alguien.
+function htmlPartes(g) {
+  return `<ul class="partes" aria-label="Partes de la canción">${partesDe(g.actual).map((p) => {
+    const hecha = !g.ronda.pendientes.includes(p);
+    return `<li class="${hecha ? 'hecha' : ''}">${hecha ? '✓ ' : ''}${NOMBRE_PARTE[p]}${hecha ? '<span class="visualmente-oculto"> (acertada)</span>' : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
+const textoCuenta = (ms) => `${Math.max(0, Math.ceil(ms / 1000))} s`;
+
+function htmlResponder(g, { marcas, cuenta }) {
+  const { turno, pendientes, respuestas, solucionVisible } = g.ronda;
+  const nombre = esc(nombreDe(g, turno?.uid));
+  const hablada = g.modo === 'hablada';
+  const marcadas = marcas.filter((p) => pendientes.includes(p));
+  return `<section class="responde">
+      <h2 class="display-medium">Responde: ${nombre}</h2>
+      <p class="cuenta display-small" data-cuenta>${textoCuenta(cuenta ?? (hablada ? TIEMPO_HABLADA_MS : (turno?.limite ?? 0) - Date.now()))}</p>
+      ${hablada ? `
+        ${solucionVisible ? htmlSolucion(g.actual) : `<div class="acciones"><md-outlined-button data-a="verRespuesta" ${conCarta(g)}>Ver respuesta</md-outlined-button></div>`}
+        <p class="title-large">¿Qué ha acertado?</p>
+        <md-chip-set class="marcas">${pendientes.map((p) => `<md-filter-chip data-a="marca" data-v="${p}" label="${NOMBRE_PARTE[p]} +${PUNTOS[p]}" ${marcas.includes(p) ? 'selected' : ''}></md-filter-chip>`).join('')}</md-chip-set>
+        <div class="acciones"><md-filled-button data-a="puntuar" ${conCarta(g)} data-turno="${respuestas.length}" data-marcas="${marcadas.join(',')}">Confirmar</md-filled-button></div>`
+    : `<p class="headline-small">${nombre} está escribiendo…</p>`}
+    </section>`;
+}
+
+function htmlRespuestas(g) {
+  const { respuestas } = g.ronda;
+  if (!respuestas.length) return '<p class="title-large">Nadie ha respondido.</p>';
+  return `<ul class="respuestas">${respuestas.map((r) => {
+    const partes = PARTES.filter((p) => r.marcas[p] === true || r.marcas[p] === false).map((p) => {
+      const dicho = typeof r.texto?.[p] === 'string' && r.texto[p] ? ` «${esc(r.texto[p])}»` : '';
+      return `<span class="${r.marcas[p] ? 'bien' : 'mal'}">${NOMBRE_PARTE[p]}${dicho} ${r.marcas[p] ? '✓' : '✗'}</span>`;
+    }).join(' · ');
+    return `<li style="${color(indiceDe(g, r.uid))}"><b>${esc(nombreDe(g, r.uid))}</b> ${partes} <span class="puntos">(+${r.puntos})</span></li>`;
+  }).join('')}</ul>`;
+}
+
+function htmlFinal(g, ocupado) {
+  const lista = ranking(g);
+  const ganadores = lista.filter((j) => j.puesto === 1 && j.puntos > 0).map((j) => esc(j.nombre));
+  const titulo = ganadores.length === 1 ? `¡Gana ${ganadores[0]}!`
+    : ganadores.length ? `¡Empate entre ${ganadores.slice(0, -1).join(', ')} y ${ganadores.at(-1)}!` : 'Nadie ha sumado puntos';
+  return `<div class="final"><header><h1 class="display-large">${titulo}</h1></header>
+    ${htmlBotonesFinal(ocupado, { cargando: 'Preparando los openings…' })}
+    <ol class="ranking ranking-opening">${lista.map((j) => `<li style="${color(indiceDe(g, j.uid))}">
+      <span class="puesto">${j.puesto}.</span><span class="punto"></span><b>${esc(j.nombre)}</b><span class="puntos">${j.puntos} ${j.puntos === 1 ? 'punto' : 'puntos'}</span></li>`).join('')}</ol></div>`;
+}
+
+// Qué se pinta en cada fase. marcas: las partes que ha marcado la pantalla (hablada); cuenta: los ms que
+// le quedan a quien responde (si no, los de entrada); ocupado: 'revancha' | 'espera'.
+export function htmlOpening(g, { codigo = '', ocupado = null, marcas = [], cuenta = null } = {}) {
+  if (g.fase === 'final') return htmlFinal(g, ocupado);
+  const { fase } = g;
+  const saltar = EN_JUEGO.includes(fase) ? `<md-text-button data-a="revelar" ${conCarta(g)}>Saltar canción</md-text-button>` : '';
+  const quien = g.ronda.turno ? indiceDe(g, g.ronda.turno.uid) : 0;
+  let cuerpo;
+  if (fase === 'revelada') {
+    cuerpo = `<section class="revelada-opening">${htmlDisco(quien)}${htmlSolucion(g.actual)}</section>
+      ${htmlRespuestas(g)}
+      <div class="acciones"><md-filled-button data-a="siguiente" ${conCarta(g)}>Siguiente</md-filled-button></div>`;
+  } else {
+    const titulo = { sonando: '¡Pulsa en tu móvil!', pulsado: '¡Han pulsado!' }[fase];
+    cuerpo = `<section class="escucha">${htmlDisco(quien)}<div class="texto">
+        ${titulo ? `<h2 class="display-medium">${titulo}</h2>` : ''}
+        <div class="progreso"><i></i></div>
+        ${htmlPartes(g)}
+      </div></section>
+      ${fase === 'respondiendo' ? htmlResponder(g, { marcas, cuenta }) : ''}
+      ${g.ronda.solucionVisible && !(fase === 'respondiendo' && g.modo === 'hablada') ? htmlSolucion(g.actual) : ''}
+      <div class="acciones">${saltar}</div>`;
+  }
+  return `<p class="headline-small numero">Canción ${g.numero} de ${g.total}</p>
+    ${htmlMarcador(g)}
+    ${cuerpo}
+    <div class="barra"><span>Adivina el opening</span>${codigo ? `<span>Sala <b class="codigo">${esc(codigo)}</b></span>` : ''}</div>`;
+}
+
+// Devuelve { pintar(g), avisar(texto), desmontar() }, como montarPartidaPantalla.
+export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
+  const app = document.createElement('main');
+  app.className = 'pantalla-sala partida-pantalla opening-pantalla';
+  contenedor.replaceChildren(app);
+  const musica = crearReproductor(contenedor, { alError: () => avisar(SIN_AUDIO) });
+  // El siguiente opening, cargándose ya: así empieza sin esperar.
+  const proxima = document.createElement('audio');
+  proxima.preload = 'auto';
+  contenedor.append(proxima);
+  const avisar = crearAviso(contenedor);
+
+  let g = null;
+  let montada = true;
+  let ocupado = null; // 'revancha' | 'espera' mientras el anfitrión lo hace
+  let marcas = []; // las partes marcadas aquí antes de "Confirmar"
+  let visto = '';
+  let vistoDesde = 0; // cuándo cambió lo que dice visto (R14 y la cuenta de la hablada)
+  let tramo = 0; // cuántas veces ha cambiado visto: finTiempo se envía una vez por tramo
+  let finEnviado = -1;
+  let contadas = null; // { numero, n }: las respuestas ya avisadas
+  let sonando = null; // `${numero}|${id}` del opening puesto en el <audio>
+  let sonandoId = null; // y su id, que es la carta de finTiempo
+  let fallado = null; // el id cuyo audio no ha cargado
+  let pausadoVisto = null;
+  let precarga = null;
+
+  const pintarAudio = () => pintarDisco(app, musica.audio);
+  musica.alCambiar(pintarAudio);
+
+  // Se acaba el fragmento (o el audio) del opening id: se revela, una vez por tramo y solo en sonando.
+  function acabar(id) {
+    if (!montada || !g || g.fase !== 'sonando' || id == null || id !== g.actual?.id || finEnviado === tramo) return;
+    finEnviado = tramo;
+    anfitrion.accionLocal('finTiempo', { carta: id });
+  }
+  const pasado = () => musica.audio.ended || musica.audio.currentTime * 1000 >= FRAGMENTO_MS || fallado === sonandoId;
+  musica.audio.addEventListener('timeupdate', () => { if (musica.audio.currentTime * 1000 >= FRAGMENTO_MS) acabar(sonandoId); });
+  musica.audio.addEventListener('ended', () => acabar(sonandoId));
+  musica.audio.addEventListener('error', () => {
+    if (!musica.audio.getAttribute('src')) return;
+    fallado = sonandoId;
+    avisar(SIN_AUDIO);
+    acabar(sonandoId);
+  });
+
+  // Cambia de opening solo cuando cambia, y suena o se pausa según g.reproduciendo.pausado (al pulsar).
+  function ajustarAudio() {
+    const clave = `${g.numero}|${g.actual?.id}`;
+    if (clave !== sonando) {
+      sonando = clave;
+      sonandoId = g.actual?.id ?? null;
+      pausadoVisto = null;
+      musica.poner(g.actual?.audio);
+    }
+    const pausado = g.reproduciendo?.pausado !== false;
+    if (pausado !== pausadoVisto) {
+      pausadoVisto = pausado;
+      if (pausado) musica.audio.pause();
+      else if (g.actual?.audio) musica.sonar();
+    }
+    const siguiente = g.mazo?.[0]?.audio ?? null;
+    if (siguiente !== precarga) {
+      precarga = siguiente;
+      if (siguiente) proxima.src = siguiente;
+      else proxima.removeAttribute('src');
+    }
+  }
+
+  const restante = () => {
+    if (g?.fase !== 'respondiendo') return 0;
+    if (g.modo === 'escrita') return (g.ronda.turno?.limite ?? 0) - Date.now();
+    return TIEMPO_HABLADA_MS - (performance.now() - vistoDesde);
+  };
+  const reloj = setInterval(() => {
+    const el = app.querySelector('[data-cuenta]');
+    if (!el) return;
+    const texto = textoCuenta(restante());
+    if (el.textContent !== texto) el.textContent = texto;
+  }, 250);
+
+  function pintar(nueva = anfitrion.g()) {
+    if (!montada || !nueva) return;
+    g = nueva;
+    const clave = claveVista(g);
+    if (clave !== visto) {
+      visto = clave;
+      vistoDesde = performance.now();
+      tramo += 1;
+      marcas = [];
+    }
+    // Una respuesta nueva en esta canción (puntuada aquí, escrita en un móvil o vencida): se dice cómo ha ido.
+    const n = g.ronda?.respuestas.length ?? 0;
+    if (contadas?.numero === g.numero && n > contadas.n) {
+      const r = g.ronda.respuestas[n - 1];
+      avisar(textoResultado(r, nombreDe(g, r.uid)));
+    }
+    contadas = { numero: g.numero, n };
+    // Al repintar se pierde el foco: se devuelve al mismo control para quien usa teclado.
+    const antes = app.contains(document.activeElement) ? document.activeElement.closest('[data-a]')?.dataset : null;
+    app.innerHTML = htmlOpening(g, { codigo, ocupado, marcas, cuenta: restante() });
+    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v));
+    ajustarAudio();
+    pintarAudio();
+    if (g.fase === 'sonando' && pasado()) acabar(sonandoId); // p. ej. vuelve a sonar tras una respuesta, ya al final
+  }
+
+  const despues = crearDespues({
+    alOcupado: (que) => {
+      ocupado = que;
+      pintar();
+    },
+    avisar,
+  });
+
+  const acciones = {
+    audio: () => musica.alternar(),
+    marca: (d) => {
+      marcas = marcas.includes(d.v) ? marcas.filter((p) => p !== d.v) : [...marcas, d.v];
+      pintar();
+    },
+    // R12–R14: la carta (y el turno) que dice el botón tocado, no la de la partida al tocarlo.
+    verRespuesta: (d) => anfitrion.accionLocal('verRespuesta', datosDelBoton(d)),
+    puntuar: (d) => anfitrion.accionLocal('puntuar', datosPuntuar(d)),
+    revelar: (d) => anfitrion.accionLocal('revelar', datosDelBoton(d)),
+    siguiente: (d) => anfitrion.accionLocal('siguiente', datosDelBoton(d)),
+    revancha: () => despues('revancha', anfitrion.revancha, {
+      ...NO_REVANCHA, error: 'No se pudieron cargar los openings. Revisad la conexión y probad otra vez.',
+    }),
+    espera: () => despues('espera', anfitrion.volverAEspera, {
+      otro: 'No se ha podido volver a la sala de espera.',
+      error: 'No se ha podido volver a la sala de espera. Revisa la conexión.',
+    }),
+  };
+  app.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-a]');
+    if (!b || b.disabled || !acciones[b.dataset.a]) return;
+    if (DE_PARTIDA.has(b.dataset.a) && recienPintado(vistoDesde, performance.now())) return;
+    acciones[b.dataset.a](b.dataset);
+  });
+
+  return {
+    pintar,
+    avisar,
+    desmontar() {
+      montada = false;
+      clearInterval(reloj);
+      musica.parar();
+      proxima.pause();
+    },
+  };
+}

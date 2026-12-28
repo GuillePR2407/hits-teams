@@ -137,6 +137,32 @@
 .retadores li { display: flex; align-items: center; gap: 12px; }
 .partida-pantalla .barra .codigo { color: var(--md-sys-color-on-surface); }
 
+/* ---------- pantalla de sala: Adivina el opening ---------- */
+.opening-pantalla .numero { margin: 0 0 12px; color: var(--md-sys-color-on-surface-variant); }
+.opening-pantalla .escucha h2, .opening-pantalla .responde h2 { margin: 0; }
+/* Quien ya ha fallado en esta canción no puede volver a pulsar. */
+.marcador-opening li.bloqueado { opacity: .45; }
+.partes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.partes li {
+  padding: 6px 16px; border-radius: var(--md-sys-shape-corner-small);
+  border: 1px solid var(--md-sys-color-outline); font-size: var(--md-sys-typescale-title-medium-size);
+}
+.partes li.hecha { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+.responde { display: grid; gap: 16px; margin-bottom: 24px; }
+.responde > p, .solucion > p { margin: 0; }
+.responde .cuenta { font-variant-numeric: tabular-nums; color: var(--md-sys-color-primary); }
+.solucion { display: grid; gap: 6px; margin-bottom: 24px; }
+.solucion .anime { overflow-wrap: anywhere; }
+.revelada-opening { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; margin-bottom: 16px; }
+.respuestas { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 10px; font-size: var(--md-sys-typescale-title-large-size); }
+.respuestas li { border-inline-start: 8px solid var(--color); padding-inline-start: 12px; }
+.respuestas .bien { color: var(--md-sys-color-primary); }
+.respuestas .mal { color: var(--md-sys-color-on-surface-variant); }
+.ranking-opening { gap: 12px; }
+.ranking-opening li { display: flex; align-items: center; gap: 12px; font-size: var(--md-sys-typescale-headline-small-size); }
+.ranking-opening .puesto { min-width: 2.5ch; font-variant-numeric: tabular-nums; }
+.ranking-opening .puntos { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+
 /* ---------- móvil: partida del juego del año ---------- */
 /* Un mando para una mano: arriba, mi equipo; en medio, la línea; abajo, al alcance del pulgar, lo que se
    puede hacer. Las cartas, huecos y la revelación son las piezas de tema/base.css. */

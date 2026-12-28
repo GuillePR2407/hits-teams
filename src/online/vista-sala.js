@@ -11,6 +11,7 @@ import { montarEsperaMovil } from './movil/espera.js';
 import { montarPartidaMovil } from './movil/partida.js';
 import { montarEsperaPantalla } from './pantalla/espera.js';
 import { montarPartidaPantalla } from './pantalla/partida.js';
+import { montarOpeningPantalla } from './pantalla/opening.js';
 import './online.css';
 
 const ERRORES = {
@@ -53,6 +54,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   let pararAnfitrion = null; // el bucle del anfitrión: uno por visita de la pantalla, en espera y en juego
   let conError = false;
   let alVolver = null; // "Volver a entrar", tras sacarte de la sala
+  let juego = null; // el de la sala (meta.juego), para la pantalla: 'anio' | 'opening'
 
   function cambiarVista(montar) {
     soltarVista?.();
@@ -134,7 +136,8 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     const mostrarPartida = () => {
       espera = null;
       cambiarVista(() => {
-        partida = montarPartidaPantalla(contenedor, anfitrion, { codigo: c });
+        const montar = juego === 'opening' ? montarOpeningPantalla : montarPartidaPantalla;
+        partida = montar(contenedor, anfitrion, { codigo: c });
         return partida.desmontar;
       });
       avisar = partida.avisar;
@@ -267,6 +270,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     const meta = await leerMeta(c);
     const estado = estadoDeSala(meta, await ahoraServidor());
     if (!montada) return;
+    juego = meta?.juego ?? null;
     if (estado !== 'abierta') pintarError(estado);
     else if (rolEnSala(meta, uid) === 'pantalla') await pintarPantalla();
     else seguirMovil(uid);
