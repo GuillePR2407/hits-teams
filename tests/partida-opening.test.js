@@ -92,3 +92,37 @@ test('aPublico no enseña la respuesta antes de tiempo', () => {
   const h = nueva(); procesarAccion(h, de(null, 'revelar', { carta: 1 }), mando());
   expect(aPublico(h).actual).toEqual(openings[0]);
 });
+test('en la pantalla final corregir se rechaza sin más', () => {
+  const g = crearPartida(participantes, { modo: 'escrita' }, openings.slice(0, 1));
+  procesarAccion(g, de('u1', 'pulsar', { carta: 1 }, 0), jugador(0)); pasarTiempo(g, 300);
+  procesarAccion(g, de('u1', 'responder', { carta: 1, cancion: 'gurenge', artista: '', anime: '' }), jugador(1000));
+  quitarJugador(g, 'u1'); anadirJugador(g, { uid: 'u1', nombre: 'Ana' });
+  procesarAccion(g, de(null, 'revelar', { carta: 1 }), mando());
+  procesarAccion(g, de(null, 'siguiente', { carta: 1 }), mando());
+  expect(g.fase).toBe('final');
+  expect(procesarAccion(g, de(null, 'corregir', { carta: 1, respuesta: 0, parte: 'cancion', valor: false }), mando())).toEqual({ ok: false, motivo: 'rechazada' });
+});
+test('corregir con un valor que no es booleano no quita la marca', () => {
+  const g = nueva('escrita');
+  procesarAccion(g, de('u1', 'pulsar', { carta: 1 }, 0), jugador(0)); pasarTiempo(g, 300);
+  procesarAccion(g, de('u1', 'responder', { carta: 1, cancion: 'gurenge', artista: '', anime: '' }), jugador(1000));
+  for (const valor of [undefined, 'false', 0, null]) {
+    expect(procesarAccion(g, de(null, 'corregir', { carta: 1, respuesta: 0, parte: 'cancion', valor }), mando())).toEqual({ ok: false, motivo: 'rechazada' });
+  }
+  expect(g.ronda.respuestas[0].marcas.cancion).toBe(true); expect(g.jugadores[0].puntos).toBe(2);
+});
+test('finTiempo revela la canción una sola vez', () => {
+  const g = nueva();
+  expect(procesarAccion(g, de(null, 'finTiempo', { carta: 1 }), mando())).toEqual({ ok: true });
+  expect(g.fase).toBe('revelada');
+  expect(procesarAccion(g, de(null, 'finTiempo', { carta: 1 }), mando())).toEqual({ ok: false, motivo: 'rechazada' });
+});
+test('un corregir de la canción anterior no toca la nueva', () => {
+  const g = nueva('escrita');
+  procesarAccion(g, de('u1', 'pulsar', { carta: 1 }, 0), jugador(0)); pasarTiempo(g, 300);
+  procesarAccion(g, de('u1', 'responder', { carta: 1, cancion: 'gurenge', artista: '', anime: '' }), jugador(1000));
+  procesarAccion(g, de(null, 'revelar', { carta: 1 }), mando());
+  procesarAccion(g, de(null, 'siguiente', { carta: 1 }), mando());
+  expect(procesarAccion(g, de(null, 'corregir', { carta: 1, respuesta: 0, parte: 'artista', valor: true }), mando())).toEqual({ ok: false, motivo: 'carta-vieja' });
+  expect(g.jugadores[0].puntos).toBe(2);
+});

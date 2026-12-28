@@ -18,18 +18,21 @@ export function crearPartida(participantes, opciones, openings) {
   });
 }
 
+// Las fases en las que R.corregir acepta correcciones.
+const CORREGIBLE = ['sonando', 'pulsado', 'respondiendo', 'revelada'];
+
 // P9: la regla rechaza quitar una marca si el jugador se quedaría en negativo (expulsado y vuelto con 0).
 function quedariaNegativo(g, indice, parte, valor) {
+  if (!CORREGIBLE.includes(g.fase)) return false;
   const r = g.ronda.respuestas[indice];
   const j = r && g.jugadores.find(x => x.uid === r.uid);
   return valor === false && r?.marcas[parte] === true && !!j && j.puntos < R.PUNTOS[parte];
 }
 
 function corregir(g, { respuesta, parte, valor }) {
-  if (!Number.isInteger(respuesta) || !R.PARTES.includes(parte)) return mal('rechazada');
-  const v = valor === true;
-  if (R.corregir(g, respuesta, parte, v)) return bien;
-  return mal(quedariaNegativo(g, respuesta, parte, v) ? 'puntos-negativos' : 'rechazada');
+  if (!Number.isInteger(respuesta) || !R.PARTES.includes(parte) || typeof valor !== 'boolean') return mal('rechazada');
+  if (R.corregir(g, respuesta, parte, valor)) return bien;
+  return mal(quedariaNegativo(g, respuesta, parte, valor) ? 'puntos-negativos' : 'rechazada');
 }
 
 function deMando(g, tipo, d) {
