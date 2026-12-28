@@ -40,8 +40,11 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
     </section>
     <footer class="pie">
       <div class="mando">
-        <div class="qr qr-mando" role="img" aria-label="Código QR para llevar la sala desde el móvil"></div>
-        <p>Para llevar la sala desde el móvil, escanea este código.<br>Sirve para empezar y pasar canciones sin tocar esta pantalla.</p>
+        <md-outlined-button data-a="mando" aria-expanded="false" aria-controls="qr-mando">Llevar desde el móvil</md-outlined-button>
+        <div class="mando-qr" id="qr-mando" hidden>
+          <div class="qr qr-mando" role="img" aria-label="Código QR para llevar la sala desde el móvil"></div>
+          <p>Escanea este código para llevar la sala desde el móvil: empezar, revelar el año, pasar el turno o jugar por un equipo, sin tocar esta pantalla.<br>Quien lo escanee manda en la sala: no lo enseñes si estáis compartiendo la pantalla.</p>
+        </div>
       </div>
       <md-text-button data-a="inicio">Volver al inicio</md-text-button>
     </footer>`;
@@ -100,6 +103,15 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
         cargando = false;
         if (montada && ultima) pintar(ultima);
       }
+    }
+    else if (a === 'mando') {
+      // El QR del mando da el control de la sala: solo se enseña al pedirlo (la pantalla puede estar en un
+      // directo de Discord).
+      const boton = app.querySelector('[data-a="mando"]');
+      const qrMando = app.querySelector('.mando-qr');
+      qrMando.hidden = !qrMando.hidden;
+      boton.setAttribute('aria-expanded', String(!qrMando.hidden));
+      boton.textContent = qrMando.hidden ? 'Llevar desde el móvil' : 'Ocultar el código';
     }
     else if (a === 'copiar') {
       try {

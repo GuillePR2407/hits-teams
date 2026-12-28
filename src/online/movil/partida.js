@@ -6,7 +6,9 @@ import { esc, url, crearAviso, enfocar } from '../../ui/html.js';
 import { color, decada, htmlFichas, htmlLinea, nombreHueco } from '../../ui/linea.js';
 import { htmlGanador, htmlLineaRetos, htmlRanking, veredicto } from '../../ui/anio.js';
 import { enviarAccion, escucharSala } from '../repo.js';
+import { esMando } from '../sala.js';
 import { crearCandado, queHago } from './jugada.js';
+import { accionesMando, equipoJugadoPor, htmlPanelMando } from './mando.js';
 
 const huecoQuieto = () => '<span class="hueco quieto" aria-hidden="true"></span>';
 
@@ -128,10 +130,14 @@ const momento = (p, q) => (p ? `${q.vista}|${p.ronda}|${p.turno}|${p.carta?.id}|
 export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
   let montada = true;
   let p = null;
+  let sala = null;
   let equipoId = null;
   let elegido = null;
   let visto = '';
   let q = queHago(null, null);
+  let mando = false; // este móvil lleva el mando de anfitrión: se pinta su panel
+  let jugandoPor = null; // con el mando, el equipo por el que se juega (null: el mío)
+  let abierto = true; // el panel del mando, desplegado
 
   const app = document.createElement('main');
   app.className = 'pantalla-movil partida-movil';
@@ -147,7 +153,8 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
 
   function pintar() {
     if (!montada) return;
-    q = queHago(p, equipoId);
+    jugandoPor = mando ? equipoJugadoPor(p, jugandoPor) : null;
+    q = queHago(p, jugandoPor ?? equipoId);
     const ahora = momento(p, q);
     if (ahora !== visto) elegido = null;
     visto = ahora;
@@ -156,7 +163,9 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     // (al enviar), al título de la vista, para que no caiga al principio de la página.
     const habia = app.contains(document.activeElement);
     const antes = habia ? document.activeElement.closest('[data-a]')?.dataset : null;
-    app.innerHTML = htmlPartidaMovil(p, q, { elegido, enviando: candado.cerrado() });
+    const enviando = candado.cerrado();
+    app.innerHTML = htmlPartidaMovil(p, q, { elegido, enviando })
+      + (mando ? htmlPanelMando(p, sala, { uid, equipo: equipoId, jugandoPor, abierto, enviando }) : '');
     if (!habia) return;
     const mismo = antes && [...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v);
     enfocar(mismo && !mismo.disabled ? mismo : app.querySelector('h1[tabindex]'));
@@ -176,29 +185,56 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     });
   }
 
+  // Una jugada; con el mando, jugando por otro equipo, lleva comoEquipo.
+  const jugar = (tipo, datos = {}) => enviar(tipo, jugandoPor ? { ...datos, comoEquipo: jugandoPor } : datos);
+
+  // Expulsar no cambia la partida (no llega publico nuevo): va sin candado.
+  function expulsar(d) {
+    enviarAccion(c, 'expulsar', { uid: d.v }).catch((error) => {
+      console.error('No se ha podido enviar: expulsar', error);
+      if (montada) avisar('No se ha podido enviar. Comprueba la conexión y vuelve a intentarlo.');
+    });
+  }
+
   const acciones = {
     hueco: (d) => { elegido = Number(d.v); pintar(); },
-    confirmar: () => elegido != null && enviar('confirmar', { pos: elegido }),
-    retar: () => elegido != null && enviar('retar', { pos: elegido }),
+    confirmar: () => elegido != null && jugar('confirmar', { pos: elegido }),
+    retar: () => elegido != null && jugar('retar', { pos: elegido }),
     // R12: con la carta que suena; si ya ha cambiado, el anfitrión no cobra otra ficha.
-    saltar: () => q.saltar && enviar('saltar', { carta: p.carta.id }),
-    comprar: () => q.comprar && enviar('comprar'),
+    saltar: () => q.saltar && jugar('saltar', { carta: p.carta.id }),
+    comprar: () => q.comprar && jugar('comprar'),
+    // El mando: lo que haría la pantalla, con el mismo candado que las jugadas.
+    ...accionesMando(c, enviar),
+    'm-expulsar': expulsar,
+    'm-jugar-por': (d) => { jugandoPor = d.v || null; pintar(); },
   };
   app.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');
     if (!b || b.disabled || !acciones[b.dataset.a]) return;
     acciones[b.dataset.a](b.dataset);
   });
+  // Plegar el panel no repinta; el siguiente repintado lo deja igual. toggle no burbujea: en captura.
+  app.addEventListener('toggle', (ev) => {
+    if (ev.target.classList?.contains('panel-mando')) abierto = ev.target.open;
+  }, true);
+
+  // Con el mando, también se repinta si cambian los jugadores (la lista para expulsar).
+  const jugadores = (s) => JSON.stringify(Object.entries(s?.jugadores ?? {}).map(([id, j]) => [id, j?.nombre]));
 
   pintar();
-  const soltar = escucharSala(c, (sala) => {
+  const soltar = escucharSala(c, (nueva) => {
     if (!montada) return;
-    const equipo = sala.jugadores?.[uid]?.equipo ?? null;
+    const equipo = nueva.jugadores?.[uid]?.equipo ?? null;
+    const conMando = esMando(nueva.meta, uid);
     // La sala avisa también cuando cambia quién está conectado: sin cambios en lo mío, no se repinta.
-    if (sala.publico === p && equipo === equipoId) return;
-    candado.llega(sala.publico);
-    p = sala.publico;
+    const igual = nueva.publico === p && equipo === equipoId && conMando === mando
+      && (!mando || jugadores(nueva) === jugadores(sala));
+    sala = nueva;
+    if (igual) return;
+    candado.llega(nueva.publico);
+    p = nueva.publico;
     equipoId = equipo;
+    mando = conMando;
     pintar();
   }, (error) => { if (montada) alFallar?.(error); });
 

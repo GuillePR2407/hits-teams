@@ -1,10 +1,12 @@
 // Móvil, sala de espera: unirse a un equipo, crear uno (también para jugar en solitario) o cambiar de equipo.
-import { esc, enviarConEnter } from '../../ui/html.js';
+import { esc, crearAviso, enviarConEnter } from '../../ui/html.js';
 import { color } from '../../ui/linea.js';
 import { ir } from '../../router.js';
 import { uidActual } from '../firebase.js';
 import { crearEquipo, elegirEquipo, escucharSala } from '../repo.js';
-import { nombreEquipoSugerido, repartoEspera } from '../sala.js';
+import { esMando, nombreEquipoSugerido, repartoEspera } from '../sala.js';
+import { ESPERA_MS } from './jugada.js';
+import { accionesMando, htmlPanelMando } from './mando.js';
 
 // Devuelve la función que desmonta la vista.
 export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
@@ -13,6 +15,8 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
   let ocupado = false; // una petición cada vez: dos toques seguidos no crean dos equipos
   let editado = false; // si el jugador ha tocado el nombre, ya no se le cambia la sugerencia
   let ultima = null;
+  let abierto = true; // el panel del mando, desplegado
+  let mandando = false; // una acción del mando cada vez
 
   const app = document.createElement('main');
   app.className = 'pantalla-movil espera-movil';
@@ -22,6 +26,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
       <h1 class="headline-large estado-equipo"></h1>
       <p class="nota">Puedes cambiar de equipo hasta que empiece la partida.</p>
     </header>
+    <div class="sitio-mando"></div>
     <ul class="opciones-equipo" aria-label="Equipos"></ul>
     <form class="crear-equipo" novalidate>
       <h2 class="title-medium">Crear equipo</h2>
@@ -40,10 +45,15 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
   const opciones = app.querySelector('.opciones-equipo');
   const campo = app.querySelector('[name="equipo"]');
   const fallo = app.querySelector('.fallo');
+  const sitioMando = app.querySelector('.sitio-mando');
+  const avisar = crearAviso(app);
+  const mandoActual = accionesMando(c);
   campo.addEventListener('input', () => { editado = true; campo.error = false; });
   enviarConEnter(app);
 
-  function pintar({ equipos, sinEquipo }, uid) {
+  function pintar({ equipos, sinEquipo }, uid, sala) {
+    sitioMando.innerHTML = esMando(sala.meta, uid)
+      ? htmlPanelMando(null, sala, { uid, abierto, enviando: mandando || ocupado }) : '';
     const mio = equipos.find((e) => e.miembros.some((m) => m.uid === uid));
     const yo = [...equipos.flatMap((e) => e.miembros), ...sinEquipo].find((m) => m.uid === uid);
     estado.textContent = mio ? `Juegas en ${mio.nombre}` : 'Elige tu equipo';
@@ -96,10 +106,36 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     });
   });
 
+  // Empezar puede tardar (la pantalla carga las canciones): el botón espera unos segundos a que cambie la
+  // vista antes de dejar repetirlo. Si la pantalla no puede empezar, solo lo apunta ella.
+  function mandar(a, datos) {
+    if (mandando) return;
+    mandando = true;
+    ultima?.();
+    const soltar = () => {
+      mandando = false;
+      if (montada) ultima?.();
+    };
+    mandoActual[a](datos).then(() => {
+      if (a === 'm-empezar') setTimeout(soltar, ESPERA_MS);
+      else soltar();
+    }, (error) => {
+      console.error(`No se ha podido enviar: ${a}`, error);
+      if (montada) avisar('No se ha podido enviar. Comprueba la conexión y vuelve a intentarlo.');
+      soltar();
+    });
+  }
+
+  // Plegar el panel no repinta; el siguiente repintado lo deja igual. toggle no burbujea: en captura.
+  app.addEventListener('toggle', (ev) => {
+    if (ev.target.classList?.contains('panel-mando')) abierto = ev.target.open;
+  }, true);
+
   app.addEventListener('click', (ev) => {
     const boton = ev.target.closest('[data-a]');
     const a = boton?.dataset.a;
     if (a === 'inicio') ir('#/');
+    else if (mandoActual[a] && !boton.disabled) mandar(a, boton.dataset);
     else if (a === 'unirme' && boton.getAttribute('aria-pressed') !== 'true') {
       hacer(() => elegirEquipo(c, boton.dataset.id));
     }
@@ -110,7 +146,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     soltar = escucharSala(c, (sala) => {
       if (!montada) return;
       const reparto = repartoEspera(sala.equipos, sala.jugadores);
-      ultima = () => pintar(reparto, uid);
+      ultima = () => pintar(reparto, uid, sala);
       ultima();
     }, (error) => { if (montada) alFallar?.(error); });
   }).catch((error) => { if (montada) alFallar?.(error); });

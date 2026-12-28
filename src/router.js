@@ -19,6 +19,12 @@ export function ir(ruta) {
   location.hash = ruta.replace(/^#?/, '#');
 }
 
+// Cambia la ruta que se ve sin volver a montar la vista (no hay hashchange): p. ej. para quitar el token
+// del mando del enlace una vez usado.
+export function reemplazar(ruta) {
+  history.replaceState(history.state, '', ruta.replace(/^#?/, '#'));
+}
+
 // vistas[nombre](contenedor, ruta) monta la vista y puede devolver una función para desmontarla
 // (parar el audio, soltar escuchas…), que se llama antes de montar la siguiente.
 export function arrancarRouter(contenedor, vistas) {

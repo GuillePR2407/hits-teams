@@ -1,11 +1,11 @@
 // Ruta #/sala/CODIGO: comprueba la sala y decide entre pantalla de sala y móvil.
 import { esc, crearAviso } from '../ui/html.js';
-import { ir } from '../router.js';
+import { ir, reemplazar } from '../router.js';
 import { uidActual } from './firebase.js';
 import * as repo from './repo.js';
-import { ahoraServidor, escucharSala, leerMeta, salir, unirse } from './repo.js';
+import { ahoraServidor, escucharSala, leerMeta, registrarToken, salir, unirse } from './repo.js';
 import { arrancarAnfitrion } from './anfitrion.js';
-import { estadoDeSala, rolEnSala, salaLlena } from './sala.js';
+import { esMando, estadoDeSala, rolEnSala, salaLlena } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
 import { montarPartidaMovil } from './movil/partida.js';
@@ -42,7 +42,7 @@ const FALLOS = {
 };
 
 // Devuelve la función que desmonta la vista (suelta las escuchas).
-export function montarSala(contenedor, { codigo: c }) {
+export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   let montada = true;
   let soltar = null;
   let soltarVista = null; // la vista montada dentro (sala de espera), con sus propias escuchas
@@ -154,12 +154,28 @@ export function montarSala(contenedor, { codigo: c }) {
     let sala;
     let visto; // vista pintada; null = formulario; '' = sala llena; si no, 'espera:nombre' o 'partida:nombre'
     let entrando = false;
+    let pedido = false; // el token de mando ya se ha enviado en esta visita
+
+    // Con ?mando=token (el QR de la pantalla), ya dentro de la sala se pide el mando (R7). Cuando llega, el
+    // token sale del enlace: así no queda a la vista ni en el historial.
+    function pedirMando() {
+      if (!token || !sala.jugadores?.[uid]) return;
+      if (esMando(sala.meta, uid)) {
+        reemplazar(`#/sala/${c}`);
+        token = null;
+        return;
+      }
+      if (pedido) return;
+      pedido = true;
+      registrarToken(c, token).catch((e) => console.error('No se ha podido pedir el mando', e));
+    }
 
     // Mientras se entra no se repinta: Firebase adelanta el nodo antes de que el servidor lo acepte,
     // y si lo rechaza, el formulario tiene que seguir ahí con su aviso.
     function actualizar() {
       if (!montada || entrando) return;
       if (!sala.meta) return pintarError('no-existe');
+      pedirMando();
       let nombre = sala.jugadores?.[uid]?.nombre ?? null;
       if (!nombre && salaLlena(sala.jugadores, uid)) nombre = '';
       const modo = sala.meta.estado === 'espera' ? 'espera' : 'partida';

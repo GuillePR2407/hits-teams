@@ -65,14 +65,16 @@
 .espera-pantalla .empezar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 8px; }
 .espera-pantalla .empezar md-filled-button { min-width: 8em; }
 
-/* El QR del mando va aparte y pequeño: lo usa una sola persona. */
+/* El QR del mando va aparte y solo al pedirlo: lo usa una sola persona y da el control de la sala. */
 .espera-pantalla .pie {
   grid-area: pie; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px;
   padding-top: 24px; border-top: 1px solid var(--md-sys-color-outline-variant);
 }
-.espera-pantalla .mando { display: flex; align-items: center; gap: 20px; color: var(--md-sys-color-on-surface-variant); }
+.espera-pantalla .mando { display: grid; justify-items: start; gap: 16px; color: var(--md-sys-color-on-surface-variant); }
 .espera-pantalla .mando[hidden] { display: none; }
-.qr-mando { width: clamp(96px, 8vw, 132px); flex: none; }
+.espera-pantalla .mando-qr { display: flex; align-items: center; gap: 20px; }
+.espera-pantalla .mando-qr[hidden] { display: none; }
+.qr-mando { width: clamp(120px, 10vw, 160px); flex: none; }
 .espera-pantalla .mando p { max-width: 48ch; }
 
 @media (max-width: 900px) {
@@ -161,3 +163,21 @@
 .partida-movil .revelada .tema { margin: 0; overflow-wrap: anywhere; }
 .partida-movil .final { display: grid; gap: 8px; }
 .partida-movil .final h1 { font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); overflow-wrap: anywhere; }
+
+/* ---------- móvil: panel del mando de anfitrión ---------- */
+/* Plegable, para que no estorbe a quien además juega. Va al final: la jugada propia sigue arriba. */
+.panel-mando {
+  border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+.panel-mando > summary {
+  display: flex; align-items: center; min-height: var(--toque); padding: 0 16px;
+  cursor: pointer; font-weight: 600; color: var(--md-sys-color-primary);
+}
+.panel-mando .cuerpo-mando { display: grid; gap: 10px; padding: 0 16px 16px; }
+.panel-mando .cuerpo-mando > :is(p, h3) { margin: 0; }
+.panel-mando .cuerpo-mando > h3 { margin-top: 8px; color: var(--md-sys-color-on-surface-variant); }
+.botones-mando { display: grid; gap: 10px; }
+.jugadores-mando { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.jugadores-mando li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.jugadores-mando span { overflow-wrap: anywhere; }
