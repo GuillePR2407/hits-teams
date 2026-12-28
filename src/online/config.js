@@ -1,10 +1,9 @@
-// PENDIENTE: pega aquí la configuración web de tu proyecto, copiada de la consola de Firebase
-// (Configuración del proyecto → Tus apps → Web). Es pública por diseño: la protección son
-// las reglas de database.rules.json. Actualiza también el proyecto por defecto en .firebaserc.
+// Configuración web del proyecto de Firebase "hits-teams". Es pública por diseño:
+// la protección son las reglas de database.rules.json.
 export const firebaseConfig = {
-  apiKey: 'PEGA-AQUI-TU-API-KEY',
-  authDomain: 'TU-PROYECTO.firebaseapp.com',
-  databaseURL: 'https://TU-PROYECTO-default-rtdb.europe-west1.firebasedatabase.app',
-  projectId: 'TU-PROYECTO',
-  appId: 'PEGA-AQUI-TU-APP-ID',
+  apiKey: 'AIzaSyAim5orIBP4DSiGASALtVZYcLj7GdQzrUI',
+  authDomain: 'hits-teams.firebaseapp.com',
+  databaseURL: 'https://hits-teams-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'hits-teams',
+  appId: '1:614288544903:web:2a6bfcc84f7ca2ca755422',
 };
