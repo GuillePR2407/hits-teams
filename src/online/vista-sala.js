@@ -8,6 +8,7 @@ import { arrancarAnfitrion } from './anfitrion.js';
 import { estadoDeSala, rolEnSala, salaLlena } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
+import { montarPartidaMovil } from './movil/partida.js';
 import { montarEsperaPantalla } from './pantalla/espera.js';
 import { montarPartidaPantalla } from './pantalla/partida.js';
 import './online.css';
@@ -147,10 +148,11 @@ export function montarSala(contenedor, { codigo: c }) {
     if (anfitrion.g()) alCambiar(anfitrion.g()); // recargada con la partida empezada
   }
 
-  // Sin nombre en la sala, se pide; con él (también tras recargar), directo a esperar.
+  // Sin nombre en la sala, se pide; con él (también tras recargar), a la sala de espera o, con la partida
+  // empezada o acabada, a la partida. Cambia de una a otra sin recargar cuando cambia meta.estado.
   function seguirMovil(uid) {
     let sala;
-    let visto; // nombre pintado; null = formulario; '' = sala llena
+    let visto; // vista pintada; null = formulario; '' = sala llena; si no, 'espera:nombre' o 'partida:nombre'
     let entrando = false;
 
     // Mientras se entra no se repinta: Firebase adelanta el nodo antes de que el servidor lo acepte,
@@ -160,10 +162,14 @@ export function montarSala(contenedor, { codigo: c }) {
       if (!sala.meta) return pintarError('no-existe');
       let nombre = sala.jugadores?.[uid]?.nombre ?? null;
       if (!nombre && salaLlena(sala.jugadores, uid)) nombre = '';
-      if (nombre === visto) return;
-      visto = nombre;
+      const modo = sala.meta.estado === 'espera' ? 'espera' : 'partida';
+      const vista = nombre ? `${modo}:${nombre}` : nombre;
+      if (vista === visto) return;
+      visto = vista;
+      const alFallar = () => pintarError('fallo');
       if (nombre === '') pintarError('llena');
-      else if (nombre) cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar: () => pintarError('fallo') }));
+      else if (nombre && modo === 'espera') cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar }));
+      else if (nombre) cambiarVista(() => montarPartidaMovil(contenedor, c, uid, { alFallar }));
       else {
         cambiarVista(null);
         montarUnirse(contenedor, c, entrar);

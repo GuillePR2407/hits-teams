@@ -121,3 +121,41 @@
 }
 .retadores li { display: flex; align-items: center; gap: 12px; }
 .partida-pantalla .barra .codigo { color: var(--md-sys-color-on-surface); }
+
+/* ---------- móvil: partida del juego del año ---------- */
+/* Un mando para una mano: arriba, mi equipo; en medio, la línea; abajo, al alcance del pulgar, lo que se
+   puede hacer. Las cartas, huecos y la revelación son las piezas de tema/base.css. */
+.partida-movil { gap: 12px; }
+/* Mi equipo, siempre a la vista. En nuestro turno se rellena de su color: se ve desde el otro lado de la mesa. */
+.mi-equipo {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: var(--toque); padding: 8px 16px;
+  border-radius: var(--md-sys-shape-corner-large); border-inline-start: 8px solid var(--color);
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface);
+  font-size: var(--md-sys-typescale-title-medium-size);
+}
+.mi-equipo b { font-weight: 700; overflow-wrap: anywhere; }
+.mi-equipo .datos {
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 800; font-variation-settings: var(--fuente-anio); font-variant-numeric: tabular-nums;
+}
+.mi-equipo.activo { background: var(--color); color: #10131c; border-color: transparent; }
+.mi-equipo.activo .punto { box-shadow: 0 0 0 2px #10131c; }
+.estado-turno { display: grid; gap: 6px; }
+.estado-turno h1 { overflow-wrap: anywhere; }
+.partida-movil .linea { margin: 4px 0 8px; }
+.partida-movil .linea-de { margin-top: 8px; color: var(--md-sys-color-on-surface-variant); }
+/* Los botones se quedan abajo aunque la línea sea larga y haya que desplazarla. */
+.partida-movil .acciones {
+  position: sticky; bottom: 0; z-index: 1; gap: 10px;
+  margin-inline: -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--md-sys-color-surface); border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.partida-movil .secundarias { display: grid; gap: 10px; }
+.partida-movil .revelada { gap: 16px; margin: 0; }
+/* Cuatro cifras anchas tienen que caber al lado de la portada, también en un móvil de 320 px. */
+.partida-movil .revelada .grande { font-size: min(15vw, 5rem); }
+.partida-movil .revelada img { width: 72px; }
+.partida-movil .revelada .tema { margin: 0; overflow-wrap: anywhere; }
+.partida-movil .final { display: grid; gap: 8px; }
+.partida-movil .final h1 { font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); overflow-wrap: anywhere; }

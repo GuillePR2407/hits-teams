@@ -1,0 +1,203 @@
+// Móvil, partida del juego del año: el mando de cada jugador, para usar con una mano. La música suena solo
+// en la pantalla de sala; aquí se elige el hueco, se reta, se salta o se compra. Lo que se puede hacer en
+// cada momento lo decide jugada.js; aquí solo se pinta y se envía.
+import * as R from '../../juego-anio/reglas.js';
+import { esc, url, crearAviso, enfocar } from '../../ui/html.js';
+import { color, decada, htmlFichas, htmlLinea, nombreHueco } from '../../ui/linea.js';
+import { htmlGanador, htmlLineaRetos, htmlRanking, veredicto } from '../../ui/anio.js';
+import { enviarAccion, escucharSala } from '../repo.js';
+import { crearCandado, queHago } from './jugada.js';
+
+const huecoQuieto = () => '<span class="hueco quieto" aria-hidden="true"></span>';
+
+// Hueco que se puede tocar, del color de mi equipo; el elegido se ensancha con un "?".
+const huecoTocable = (linea, mio, elegido) => (i) => `<button class="hueco ${i === elegido ? 'elegido' : ''}" style="${color(mio)}"
+  data-a="hueco" data-v="${i}" aria-pressed="${i === elegido}" aria-label="${nombreHueco(linea, i)}">${i === elegido ? '?' : '+'}</button>`;
+
+const desactivado = (si) => (si ? 'disabled' : '');
+
+// Mi equipo, siempre arriba: color, nombre, cartas y fichas. Marcado mientras es su turno.
+function htmlMiEquipo(p, q) {
+  if (q.mio < 0) return '';
+  const e = p.equipos[q.mio];
+  const enTurno = q.mio === p.turno && p.fase !== 'final';
+  return `<header class="mi-equipo ${enTurno ? 'activo' : ''}" style="${color(q.mio)}">
+      <span class="punto" aria-hidden="true"></span><b>${esc(e.nombre)}</b>
+      <span class="datos"><span role="img" aria-label="${e.linea.length} de ${p.meta} cartas">${e.linea.length}/${p.meta}</span>${htmlFichas(e.fichas)}</span>
+    </header>`;
+}
+
+const htmlTitulo = (titulo, nota) => `<section class="estado-turno">
+    <h1 class="headline-medium">${titulo}</h1>${nota ? `<p class="nota">${nota}</p>` : ''}</section>`;
+
+const htmlMiLinea = (p, q) => (q.mio < 0 ? '' : `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(p.equipos[q.mio].linea)}`);
+
+function htmlColocar(p, q, { elegido, enviando }) {
+  const { linea } = p.equipos[q.mio];
+  const boton = elegido == null ? 'Elegid un hueco' : `Colocar: ${nombreHueco(linea, elegido).toLowerCase()}`;
+  return `${htmlTitulo('Vuestro turno', 'Escuchad la canción en la pantalla y tocad el hueco donde encaja su año.')}
+    ${htmlLinea(linea, huecoTocable(linea, q.mio, elegido))}
+    <div class="acciones">
+      <md-filled-button data-a="confirmar" ${desactivado(elegido == null || enviando)}>${boton}</md-filled-button>
+      <div class="secundarias">
+        <md-filled-tonal-button data-a="saltar" ${desactivado(!q.saltar || enviando)}>Otra canción (1 ficha)</md-filled-tonal-button>
+        <md-outlined-button data-a="comprar" ${desactivado(!q.comprar || enviando)}>Comprar carta (${R.PRECIO_CARTA} fichas)</md-outlined-button>
+      </div>
+    </div>`;
+}
+
+function htmlRetar(p, q, { elegido, enviando }) {
+  const e = R.activo(p);
+  const libre = (i) => (q.huecos.includes(i) ? huecoTocable(e.linea, q.mio, elegido)(i) : huecoQuieto());
+  return `${htmlTitulo(`¿Retáis a ${esc(e.nombre)}?`, 'Si creéis que se equivoca, tocad otro hueco. Si falla y acertáis, la carta es vuestra.')}
+    ${htmlLineaRetos(p, libre)}
+    ${htmlMiLinea(p, q)}
+    <div class="acciones">
+      <md-filled-button data-a="retar" ${desactivado(elegido == null || enviando)}>${elegido == null ? 'Elegid otro hueco' : 'Retar (1 ficha)'}</md-filled-button>
+    </div>`;
+}
+
+// Sin equipo en la partida. Task 13 (entrar con la partida empezada) pondrá aquí cómo unirse.
+function notaSinEquipo(q) {
+  if (q.rechazado) return 'Tu equipo no cabe en esta partida: no quedan canciones para uno más. Podréis jugar la siguiente.';
+  if (q.conEquipo) return 'Tu equipo entrará en la partida en cuanto la pantalla lo sume.';
+  return 'No tienes equipo en esta partida. Mira la pantalla para seguirla.';
+}
+
+function htmlEsperar(p, q) {
+  const e = R.activo(p);
+  const nombre = esc(e.nombre);
+  if (q.mio < 0) {
+    return `${htmlTitulo(`Turno de ${nombre}`, notaSinEquipo(q))}`;
+  }
+  const mia = p.equipos[q.mio];
+  if (p.fase === 'colocar') {
+    return `${htmlTitulo(`Turno de ${nombre}`, 'Están eligiendo dónde va la canción.')}${htmlMiLinea(p, q)}`;
+  }
+  // retos
+  if (q.mio === p.turno) {
+    const titulo = p.retos.length ? 'Os han retado' : '¿Os retan?';
+    return `${htmlTitulo(titulo, 'Los demás pueden retar. Decid ahora en voz alta el título y el artista si los sabéis.')}
+      ${htmlLineaRetos(p, huecoQuieto)}`;
+  }
+  const porque = mia.fichas < 1 ? 'Sin fichas no podéis retar.'
+    : p.retos.some((r) => r.equipo === q.mio) ? 'Ya habéis retado. Ahora, a esperar el año.'
+      : 'No quedan huecos para retar.';
+  return `${htmlTitulo(`Turno de ${nombre}`, porque)}
+    ${htmlLineaRetos(p, huecoQuieto)}
+    ${htmlMiLinea(p, q)}`;
+}
+
+function htmlRevelada(p, q) {
+  const c = p.carta;
+  const mia = q.mio >= 0 ? p.equipos[q.mio] : null;
+  const portada = url(c.portada);
+  return `<section class="revelada">
+      <div class="etiqueta" style="${decada(c.year)}">${portada ? `<img src="${portada}" alt="">` : ''}
+        <span class="grande display-large">${c.year}</span></div>
+      <p class="tema title-large">${esc(c.title)}<br><span class="artista">${esc(c.artist)}</span></p>
+    </section>
+    ${htmlTitulo(esc(veredicto(p)), `En la pantalla se marca si ${esc(R.activo(p).nombre)} dijo bien el título y el artista.`)}
+    ${mia ? `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(mia.linea, null, mia.linea.find((x) => x.id === c.id))}` : ''}`;
+}
+
+const htmlFinal = (p) => `<section class="final">${htmlGanador(p)}
+    <p class="nota">La revancha o la vuelta a la sala de espera se eligen en la pantalla.</p></section>
+    ${htmlRanking(p)}`;
+
+// El HTML de la vista. estado: { elegido (hueco de este móvil o null), enviando (candado cerrado) }.
+export function htmlPartidaMovil(p, q, estado = {}) {
+  const { elegido = null, enviando = false } = estado;
+  const cuerpo = {
+    cargando: () => htmlTitulo('La partida está empezando…', 'Mira la pantalla de la sala.'),
+    colocar: () => htmlColocar(p, q, { elegido, enviando }),
+    retar: () => htmlRetar(p, q, { elegido, enviando }),
+    esperar: () => htmlEsperar(p, q),
+    revelada: () => htmlRevelada(p, q),
+    final: () => htmlFinal(p),
+  }[q.vista]();
+  return `${q.vista === 'cargando' ? '' : htmlMiEquipo(p, q)}${cuerpo}`;
+}
+
+// El momento de la partida: si cambia, el hueco elegido ya no vale.
+const momento = (p, q) => (p ? `${q.vista}|${p.ronda}|${p.turno}|${p.carta?.id}|${q.mio}` : '');
+
+// Devuelve la función que desmonta la vista.
+export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
+  let montada = true;
+  let p = null;
+  let equipoId = null;
+  let elegido = null;
+  let visto = '';
+  let q = queHago(null, null);
+
+  const app = document.createElement('main');
+  app.className = 'pantalla-movil partida-movil';
+  contenedor.replaceChildren(app);
+  const avisar = crearAviso(contenedor);
+  const candado = crearCandado({
+    alCaducar: () => {
+      if (!montada) return;
+      avisar('No ha llegado respuesta de la pantalla. Comprueba la conexión y que la pantalla sigue abierta.');
+      pintar();
+    },
+  });
+
+  function pintar() {
+    if (!montada) return;
+    q = queHago(p, equipoId);
+    const ahora = momento(p, q);
+    if (ahora !== visto) elegido = null;
+    visto = ahora;
+    if (!q.huecos.includes(elegido)) elegido = null;
+    // Al repintar se pierde el foco: se devuelve al mismo control.
+    const antes = app.contains(document.activeElement) ? document.activeElement.closest('[data-a]')?.dataset : null;
+    app.innerHTML = htmlPartidaMovil(p, q, { elegido, enviando: candado.cerrado() });
+    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v));
+  }
+
+  // Una jugada cada vez: hasta que llegue un publico nuevo (o pasen unos segundos) no se envía otra.
+  function enviar(tipo, datos) {
+    if (candado.cerrado()) return;
+    candado.cerrar(p);
+    pintar();
+    enviarAccion(c, tipo, datos).catch((error) => {
+      console.error(`No se ha podido enviar: ${tipo}`, error);
+      if (!montada) return;
+      candado.abrir();
+      avisar('No se ha podido enviar. Comprueba la conexión y vuelve a intentarlo.');
+      pintar();
+    });
+  }
+
+  const acciones = {
+    hueco: (d) => { elegido = Number(d.v); pintar(); },
+    confirmar: () => elegido != null && enviar('confirmar', { pos: elegido }),
+    retar: () => elegido != null && enviar('retar', { pos: elegido }),
+    saltar: () => q.saltar && enviar('saltar'),
+    comprar: () => q.comprar && enviar('comprar'),
+  };
+  app.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-a]');
+    if (!b || b.disabled || !acciones[b.dataset.a]) return;
+    acciones[b.dataset.a](b.dataset);
+  });
+
+  pintar();
+  const soltar = escucharSala(c, (sala) => {
+    if (!montada) return;
+    const equipo = sala.jugadores?.[uid]?.equipo ?? null;
+    // La sala avisa también cuando cambia quién está conectado: sin cambios en lo mío, no se repinta.
+    if (sala.publico === p && equipo === equipoId) return;
+    candado.llega(sala.publico);
+    p = sala.publico;
+    equipoId = equipo;
+    pintar();
+  }, (error) => { if (montada) alFallar?.(error); });
+
+  return () => {
+    montada = false;
+    candado.soltar();
+    soltar();
+  };
+}
