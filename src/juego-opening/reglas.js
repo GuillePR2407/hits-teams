@@ -66,10 +66,13 @@ function aRevelada(g) {
   g.reproduciendo.pausado = false;
 }
 
+// Rebote: el pulsador se reabre y la solución que vio el mando en el turno anterior se vuelve a ocultar
+// (P14), porque aún pueden pulsar los demás.
 function aSonando(g) {
   g.fase = 'sonando';
   g.ronda.ventana = null;
   g.ronda.turno = null;
+  g.ronda.solucionVisible = false;
   g.reproduciendo.pausado = false;
 }
 
@@ -168,8 +171,9 @@ export function vencerTurno(g, ahora) {
   return true;
 }
 
+// Solo con alguien respondiendo: en sonando o pulsado aún pulsa quien la vea en la pantalla (P14).
 export function verRespuesta(g) {
-  if (g.fase === 'final' || g.ronda.solucionVisible) return false;
+  if (g.fase !== 'respondiendo' || g.ronda.solucionVisible) return false;
   g.ronda.solucionVisible = true;
   return true;
 }

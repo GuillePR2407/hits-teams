@@ -137,3 +137,15 @@ test('mando: el segundo toque en una marca recién corregida no vale, aunque cla
   expect(descartaToque('m-siguiente-op', 'revelada', 0, 1150, 1000)).toBe(false);
   expect(descartaToque('pulsar', 'pulsar', 0, 1150, 1000)).toBe(false);
 });
+test('el pulsador de otra canción recién pintado no vale, aunque el móvil no viera revelada (pulsar → pulsar)', () => {
+  expect(descartaToque('pulsar', 'pulsar', 0, 100, 0, true)).toBe(true);
+  expect(descartaToque('pulsar', 'pulsar', 0, 1000, 0, true)).toBe(false);
+  // En la misma canción sigue siendo una carrera.
+  expect(descartaToque('pulsar', 'pulsar', 0, 100, 0, false)).toBe(false);
+});
+test('los pulsadores llevan un título oculto adonde vuelve el foco', () => {
+  for (const [visto, uid] of [[p({ fase: 'sonando' }), 'u1'], [p({ fase: 'sonando', bloqueados: ['u1'] }), 'u1'],
+    [p({ fase: 'pulsado', ventana: { hasta: 1, pulsaciones: [{ uid: 'u1', hora: 1 }] } }), 'u1']]) {
+    expect(htmlOpeningMovil(visto, queHagoOpening(visto, uid))).toContain('<h1 class="visualmente-oculto" tabindex="-1">Pulsador</h1>');
+  }
+});

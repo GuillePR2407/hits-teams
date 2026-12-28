@@ -42,6 +42,8 @@ function deMando(g, tipo, d) {
     return resultado(R.puntuar(g, { cancion: d.cancion === true, artista: d.artista === true, anime: d.anime === true }));
   }
   if (tipo === 'corregir') return corregir(g, d);
+  // P14: la solución solo se enseña con alguien respondiendo (p. ej. llega justo tras un rebote).
+  if (tipo === 'verRespuesta' && g.fase !== 'respondiendo') return mal('no-aplica');
   return resultado(R[tipo](g));
 }
 
@@ -66,14 +68,14 @@ export function pasarTiempo(g, ahora) {
   return R.cerrarVentana(g, ahora) || R.vencerTurno(g, ahora);
 }
 
-// Lo que ven todos: sin mazo, y sin la respuesta mientras no se revele ni el mando la enseñe. Nunca el audio
-// (P11): el nombre del fichero dice el anime (p. ej. AshitaNoJoe2-OP1.ogg); solo suena en la pantalla, que lo
-// lee de g.
+// Lo que ven todos: sin mazo, y sin la respuesta mientras no se revele ni el mando la enseñe a quien responde
+// (P14: un rebote la vuelve a ocultar). Nunca el audio (P11): el nombre del fichero dice el anime (p. ej.
+// AshitaNoJoe2-OP1.ogg); solo suena en la pantalla, que lo lee de g.
 export function aPublico(g) {
   const { mazo, ...publico } = g;
   publico.restantes = mazo.length;
   publico.ranking = R.ranking(g);
-  const visible = g.fase === 'revelada' || g.fase === 'final' || g.ronda.solucionVisible;
+  const visible = g.fase === 'revelada' || g.fase === 'final' || (g.fase === 'respondiendo' && g.ronda.solucionVisible);
   if (g.actual) {
     const { audio, ...solucion } = g.actual;
     publico.actual = visible ? solucion : { id: g.actual.id };

@@ -78,6 +78,41 @@ describe('pantalla de sala del opening', () => {
     expect(botones(html)).not.toContain('verRespuesta');
   });
 
+  test('P14: tras "Ver respuesta" y un acierto parcial, el rebote quita la solución de la pantalla', () => {
+    const g = turnoDeAna(nueva());
+    R.verRespuesta(g);
+    R.puntuar(g, { cancion: true });
+    expect(g.fase).toBe('sonando');
+    const html = htmlOpening(g);
+    expect(html).toContain('¡Pulsa en tu móvil!');
+    expect(html).not.toContain('Anime 1'); expect(html).not.toContain('class="solucion"'); expect(html).not.toContain('LiSA');
+    // Con g.ronda.solucionVisible puesto a mano (p. ej. un g viejo), tampoco: solo sale en el turno hablado.
+    g.ronda.solucionVisible = true;
+    expect(htmlOpening(g)).not.toContain('class="solucion"');
+    R.pulsar(g, 'u2', 1000, 1000);
+    expect(htmlOpening(g)).not.toContain('class="solucion"');
+  });
+
+  test('P16: lo escrito en una parte acertada no sale en la pantalla hasta revelada; lo de una ✗, sí', () => {
+    const g = turnoDeAna(nueva('escrita'));
+    R.responder(g, 'u1', { cancion: 'Canción 1', artista: 'Nadie', anime: '' }, R.VENTANA_MS + 1000);
+    expect(g.fase).toBe('sonando'); // rebota: quedan el artista y el anime
+    const html = htmlOpening(g);
+    expect(html).not.toContain('«Canción 1»'); expect(html).toContain('Canción ✓');
+    expect(html).toContain('Artista «Nadie» ✗');
+    R.revelar(g);
+    expect(htmlOpening(g)).toContain('Canción «Canción 1» ✓');
+  });
+
+  test('la respuesta de un expulsado sale con un color neutro, no con el del jugador 0', () => {
+    const g = turnoDeAna(nueva('escrita'));
+    R.responder(g, 'u1', { cancion: 'Canción 1', artista: '', anime: '' }, R.VENTANA_MS + 1000);
+    R.quitarJugador(g, 'u1');
+    const html = htmlOpening(g);
+    expect(html).toContain('<li style="--color:var(--md-sys-color-outline)">');
+    expect(html).not.toContain('<li style="--color:var(--md-sys-color-outline)"><span class="quien"><b>Leo');
+  });
+
   test('respondiendo escrita: está escribiendo, sin marcas', () => {
     const g = turnoDeAna(nueva('escrita'));
     const html = htmlOpening(g);

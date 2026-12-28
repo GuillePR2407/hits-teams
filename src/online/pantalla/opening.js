@@ -42,10 +42,22 @@ export function descartaPantalla(accion, { vistoDesde, corregidoDesde }, ahora) 
 }
 
 const nombreDe = (g, uid) => g.jugadores.find((j) => j.uid === uid)?.nombre ?? SIN_NOMBRE;
-const indiceDe = (g, uid) => Math.max(0, g.jugadores.findIndex((j) => j.uid === uid));
+const indiceDe = (g, uid) => g.jugadores.findIndex((j) => j.uid === uid);
+// El color de cada jugador (R11); quien ya no está (expulsado), uno neutro en vez del del jugador 0.
+const NEUTRO = '--color:var(--md-sys-color-outline)';
+const estiloDe = (g, uid) => {
+  const i = indiceDe(g, uid);
+  return i < 0 ? NEUTRO : color(i);
+};
 // Las partes que tiene este opening: sin intérprete no hay artista (P4).
 const partesDe = (opening) => PARTES.filter((p) => candidatos(opening, p).length > 0);
 const conCarta = (g) => `data-carta="${g.actual.id}"`;
+// Un <audio> sin fichero: quitar src no basta para cortar la descarga, hace falta load().
+function soltarAudio(audio) {
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+}
 
 // Lo que envía "Confirmar": la carta, el turno y las marcas que tenía al pintarlo.
 export function datosPuntuar(d) {
@@ -70,7 +82,7 @@ function htmlMarcador(g) {
   const { bloqueados = [], turno } = g.ronda;
   return `<ul class="marcador marcador-opening" aria-label="Marcador">${ranking(g).map((j) => {
     const clases = [bloqueados.includes(j.uid) && 'bloqueado', turno?.uid === j.uid && 'activo'].filter(Boolean).join(' ');
-    return `<li class="${clases}" style="${color(indiceDe(g, j.uid))}"${turno?.uid === j.uid ? ' aria-current="true"' : ''}>
+    return `<li class="${clases}" style="${estiloDe(g, j.uid)}"${turno?.uid === j.uid ? ' aria-current="true"' : ''}>
       <b>${esc(j.nombre)}</b><span class="datos">${j.puntos} ${j.puntos === 1 ? 'punto' : 'puntos'}</span></li>`;
   }).join('')}</ul>`;
 }
@@ -106,10 +118,11 @@ function htmlResponder(g, { marcas, cuenta }) {
 }
 
 // Las respuestas de la canción, con lo escrito y sus marcas, que se tocan para corregirlas. En revelada,
-// aunque no haya ninguna; mientras suena, solo las que ya hay.
+// aunque no haya ninguna; mientras suena, solo las que ya hay. Lo escrito en una parte acertada no se ve
+// hasta revelada (P16): «Gurenge» ✓ en la tele daría la respuesta a quien rebota.
 function htmlRespuestas(g) {
   if (!g.ronda.respuestas.length) return g.fase === 'revelada' ? '<p class="title-large">Nadie ha respondido.</p>' : '';
-  return htmlCorregir(g, { accion: 'corregir', estilo: (uid) => color(indiceDe(g, uid)) });
+  return htmlCorregir(g, { accion: 'corregir', estilo: (uid) => estiloDe(g, uid), conTextoAcertado: g.fase === 'revelada' });
 }
 
 function htmlFinal(g, ocupado) {
@@ -119,7 +132,7 @@ function htmlFinal(g, ocupado) {
     : ganadores.length ? `¡Empate entre ${ganadores.slice(0, -1).join(', ')} y ${ganadores.at(-1)}!` : 'Nadie ha sumado puntos';
   return `<div class="final"><header><h1 class="display-large">${titulo}</h1></header>
     ${htmlBotonesFinal(ocupado, { cargando: 'Preparando los openings…' })}
-    <ol class="ranking ranking-opening">${lista.map((j) => `<li style="${color(indiceDe(g, j.uid))}">
+    <ol class="ranking ranking-opening">${lista.map((j) => `<li style="${estiloDe(g, j.uid)}">
       <span class="puesto">${j.puesto}.</span><span class="punto"></span><b>${esc(j.nombre)}</b><span class="puntos">${j.puntos} ${j.puntos === 1 ? 'punto' : 'puntos'}</span></li>`).join('')}</ol></div>`;
 }
 
@@ -129,7 +142,7 @@ export function htmlOpening(g, { codigo = '', ocupado = null, marcas = [], cuent
   if (g.fase === 'final') return htmlFinal(g, ocupado);
   const { fase } = g;
   const saltar = EN_JUEGO.includes(fase) ? `<md-text-button data-a="revelar" ${conCarta(g)}>Saltar canción</md-text-button>` : '';
-  const quien = g.ronda.turno ? indiceDe(g, g.ronda.turno.uid) : 0;
+  const quien = Math.max(0, g.ronda.turno ? indiceDe(g, g.ronda.turno.uid) : 0);
   let cuerpo;
   if (fase === 'revelada') {
     cuerpo = `<section class="revelada-opening">${htmlDisco(quien)}${htmlSolucion(g.actual)}</section>
@@ -137,13 +150,13 @@ export function htmlOpening(g, { codigo = '', ocupado = null, marcas = [], cuent
       <div class="acciones"><md-filled-button data-a="siguiente" ${conCarta(g)}>Siguiente</md-filled-button></div>`;
   } else {
     const titulo = { sonando: '¡Pulsa en tu móvil!', pulsado: '¡Han pulsado!' }[fase];
+    // La solución de "Ver respuesta" sale solo en htmlResponder (hablada): tras un rebote ya no se ve (P14).
     cuerpo = `<section class="escucha">${htmlDisco(quien)}<div class="texto">
         ${titulo ? `<h2 class="display-medium">${titulo}</h2>` : ''}
         <div class="progreso"><i></i></div>
         ${htmlPartes(g)}
       </div></section>
       ${fase === 'respondiendo' ? htmlResponder(g, { marcas, cuenta }) : ''}
-      ${g.ronda.solucionVisible && !(fase === 'respondiendo' && g.modo === 'hablada') ? htmlSolucion(g.actual) : ''}
       ${htmlRespuestas(g)}
       <div class="acciones">${saltar}</div>`;
   }
@@ -207,6 +220,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     if (clave !== sonando) {
       sonando = clave;
       sonandoId = g.actual?.id ?? null;
+      fallado = null; // el mismo opening otra vez (revancha) se vuelve a intentar
       pausadoVisto = null;
       musica.poner(g.actual?.audio);
     }
@@ -216,11 +230,12 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
       if (pausado) musica.audio.pause();
       else if (g.actual?.audio) musica.sonar();
     }
-    const siguiente = g.mazo?.[0]?.audio ?? null;
+    // En final no hay siguiente: no se descarga uno que no va a sonar.
+    const siguiente = g.fase === 'final' ? null : (g.mazo?.[0]?.audio ?? null);
     if (siguiente !== precarga) {
       precarga = siguiente;
       if (siguiente) proxima.src = siguiente;
-      else proxima.removeAttribute('src');
+      else soltarAudio(proxima);
     }
   }
 
@@ -261,7 +276,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     // Al repintar se pierde el foco: se devuelve al mismo control para quien usa teclado.
     const antes = app.contains(document.activeElement) ? document.activeElement.closest('[data-a]')?.dataset : null;
     app.innerHTML = htmlOpening(g, { codigo, ocupado, marcas, cuenta: restante() });
-    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => mismoControl(x.dataset, antes)));
+    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => !x.disabled && mismoControl(x.dataset, antes)));
     ajustarAudio();
     pintarAudio();
     if (g.fase === 'sonando' && pasado()) acabar(sonandoId); // p. ej. vuelve a sonar tras una respuesta, ya al final
@@ -309,7 +324,9 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
       montada = false;
       clearInterval(reloj);
       musica.parar();
-      proxima.pause();
+      // Pausar no corta la descarga: sin src y con load(), sí.
+      soltarAudio(musica.audio);
+      soltarAudio(proxima);
     },
   };
 }

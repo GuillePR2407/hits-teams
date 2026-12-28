@@ -24,9 +24,11 @@ const DE_PARTIDA = new Set(Object.keys(accionesMando(null, () => {})).filter((a)
 // pulsador, solo si antes no se veía el pulsador (canción nueva, o vuelve tras un rebote: el segundo toque
 // de "Siguiente" caería en él); si se seguía viendo y ha cambiado porque ha pulsado otro, es una carrera y
 // la pulsación vale. Las marcas de corregir, también si acaban de cambiar las marcas de las respuestas
-// (corregidoDesde): la marca tocada ya lleva el valor contrario y el segundo toque la desharía.
-export function descartaToque(accion, antes, desde, ahora, corregidoDesde = desde) {
-  if (accion === 'pulsar') return antes !== 'pulsar' && recienPintado(desde, ahora);
+// (corregidoDesde): la marca tocada ya lleva el valor contrario y el segundo toque la desharía. otraCancion: el
+// último cambio ha traído otra canción; si este móvil no llegó a ver revelada (pulsar → pulsar), el pulsador
+// de antes era el de la canción anterior y el toque tampoco vale.
+export function descartaToque(accion, antes, desde, ahora, corregidoDesde = desde, otraCancion = false) {
+  if (accion === 'pulsar') return (antes !== 'pulsar' || otraCancion) && recienPintado(desde, ahora);
   if (accion === 'm-corregir') return recienPintado(Math.max(desde, corregidoDesde), ahora);
   return DE_PARTIDA.has(accion) && recienPintado(desde, ahora);
 }
@@ -48,6 +50,8 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   let corregidoDesde = 0; // y cuándo cambió
   let pintada = null; // la vista pintada (q.vista)
   let antes = null; // y la que había antes del último cambio
+  let numeroPintado = null; // la canción pintada (p.numero)
+  let otraCancion = false; // y si el último cambio la ha cambiado
   let marcas = []; // las partes marcadas en el mando antes de "Confirmar"
   let claveMarcas = ''; // la claveVista de esas marcas: al cambiar, se borran
   let claveForm = ''; // la claveTurno del formulario escrito que se ve ('' sin formulario)
@@ -144,7 +148,9 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
       visto = ahora;
       vistoDesde = performance.now();
       antes = pintada;
+      otraCancion = (p?.numero ?? null) !== numeroPintado;
     }
+    numeroPintado = p?.numero ?? null;
     const correcciones = p ? claveCorrecciones(p) : '';
     if (correcciones !== corregido) {
       corregido = correcciones;
@@ -243,7 +249,7 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   app.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');
     if (!b || b.disabled || !acciones[b.dataset.a]) return;
-    if (descartaToque(b.dataset.a, antes, vistoDesde, performance.now(), corregidoDesde)) return;
+    if (descartaToque(b.dataset.a, antes, vistoDesde, performance.now(), corregidoDesde, otraCancion)) return;
     acciones[b.dataset.a](b.dataset, p);
   });
   sitioForm.addEventListener('input', (ev) => {

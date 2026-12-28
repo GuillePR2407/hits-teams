@@ -87,7 +87,11 @@ test('aPublico no enseña la respuesta antes de tiempo', () => {
   expect(p.actual).toEqual({ id: 1 }); // P11: el audio no, su nombre dice el anime
   expect(p.ranking.map((r) => r.puesto)).toEqual([1, 1]);
   expect(g.mazo).toHaveLength(2);
-  procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando());
+  // P14: en sonando no se enseña; con alguien respondiendo, sí.
+  expect(procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando())).toEqual({ ok: false, motivo: 'no-aplica' });
+  expect(aPublico(g).actual).toEqual({ id: 1 }); expect(g.ronda.solucionVisible).toBe(false);
+  procesarAccion(g, de('u1', 'pulsar', { carta: 1 }, 0), jugador(0)); pasarTiempo(g, 300);
+  expect(procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando())).toEqual({ ok: true });
   expect(aPublico(g).actual.cancion).toBe('Gurenge'); expect(aPublico(g).actual.audio).toBeUndefined();
   const h = nueva(); procesarAccion(h, de(null, 'revelar', { carta: 1 }), mando());
   const { audio, ...solucion } = openings[0];
@@ -135,4 +139,19 @@ test('un finTiempo de la canción anterior no revela la nueva', () => {
   expect(g.numero).toBe(2); expect(g.fase).toBe('sonando');
   expect(procesarAccion(g, de(null, 'finTiempo', { carta: 1 }), mando())).toEqual({ ok: false, motivo: 'carta-vieja' });
   expect(g.fase).toBe('sonando');
+});
+test('P14: tras "Ver respuesta" y un acierto parcial, el rebote deja de publicar la solución', () => {
+  const g = nueva();
+  procesarAccion(g, de('u1', 'pulsar', { carta: 1 }, 0), jugador(0)); pasarTiempo(g, 300);
+  procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando());
+  expect(aPublico(g).actual.anime).toBe('Kimetsu no Yaiba');
+  expect(procesarAccion(g, de(null, 'puntuar', { carta: 1, turno: 0, cancion: true }), mando())).toEqual({ ok: true });
+  expect(g.fase).toBe('sonando'); expect(g.ronda.solucionVisible).toBe(false);
+  expect(aPublico(g).actual).toEqual({ id: 1 });
+  // Un "Ver respuesta" que llega justo tras el rebote no la vuelve a enseñar.
+  expect(procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando())).toEqual({ ok: false, motivo: 'no-aplica' });
+  expect(aPublico(g).actual).toEqual({ id: 1 });
+  procesarAccion(g, de('u2', 'pulsar', { carta: 1 }, 1000), jugador(1000));
+  expect(procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando(1100))).toEqual({ ok: false, motivo: 'no-aplica' });
+  expect(aPublico(g).actual).toEqual({ id: 1 });
 });

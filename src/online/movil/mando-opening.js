@@ -41,7 +41,7 @@ function htmlPuntuar(p, marcas, enviando) {
     <p class="title-medium">${nombre ? `¿Qué ha acertado ${esc(nombre)}?` : '¿Qué ha acertado?'}</p>
     <div class="marcas-mando">${pendientes.map((x) => {
       const si = marcadas.includes(x);
-      return `<button type="button" class="marca-mando" data-a="m-marca" data-v="${x}" aria-pressed="${si}">${si ? '✓ ' : ''}${NOMBRE_PARTE[x]} +${PUNTOS[x]}</button>`;
+      return `<button type="button" class="marca-mando" data-a="m-marca" data-v="${x}" aria-pressed="${si}">${si ? '<span aria-hidden="true">✓ </span>' : ''}${NOMBRE_PARTE[x]} +${PUNTOS[x]}</button>`;
     }).join('')}</div>
     <div class="botones-mando"><md-filled-button data-a="m-puntuar" ${conCarta(p)} data-turno="${respuestas.length}" data-marcas="${marcadas.join(',')}" ${desactivado(enviando)}>Confirmar</md-filled-button></div>`;
 }

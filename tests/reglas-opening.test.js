@@ -313,3 +313,20 @@ test('escrita: el artista vale con nombre y apellido en cualquier orden; la canc
   expect(responder(g, 'u1', { cancion: 'These Tenshi no na Zankoku', artista: 'Takahashi Yoko', anime: '' }, 1000)).toBe(true);
   expect(g.ronda.respuestas[0].marcas).toEqual({ cancion: false, artista: true, anime: false });
 });
+test('P14: verRespuesta solo con alguien respondiendo, y un rebote vuelve a ocultar la solución', () => {
+  const g = crear({ jugadores, modo: 'hablada', openings });
+  expect(verRespuesta(g)).toBe(false); expect(g.ronda.solucionVisible).toBe(false); // sonando
+  pulsar(g, 'u1', 0, 0);
+  expect(verRespuesta(g)).toBe(false); expect(g.ronda.solucionVisible).toBe(false); // pulsado
+  cerrarVentana(g, VENTANA_MS);
+  expect(verRespuesta(g)).toBe(true); expect(g.ronda.solucionVisible).toBe(true);
+  // Ana acierta solo la canción: rebota y los demás aún pueden pulsar.
+  expect(puntuar(g, { cancion: true })).toBe(true);
+  expect(g.fase).toBe('sonando'); expect(g.ronda.solucionVisible).toBe(false);
+  expect(verRespuesta(g)).toBe(false); expect(g.ronda.solucionVisible).toBe(false);
+  // En el turno siguiente se puede volver a ver.
+  turnoDe(g, 'u2', 1000);
+  expect(verRespuesta(g)).toBe(true); expect(g.ronda.solucionVisible).toBe(true);
+  revelar(g);
+  expect(verRespuesta(g)).toBe(false);
+});

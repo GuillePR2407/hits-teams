@@ -37,9 +37,11 @@ export const textoCuenta = (ms) => `${Math.max(0, Math.ceil(ms / 1000))} s`;
 const htmlTitulo = (titulo, nota) => `<section class="estado-turno">
     <h1 class="headline-medium" tabindex="-1">${titulo}</h1>${nota ? `<p class="nota">${nota}</p>` : ''}</section>`;
 
-// El pulsador: redondo y grande. Solo se puede tocar en 'pulsar' y sin una pulsación en camino.
+// El pulsador: redondo y grande. Solo se puede tocar en 'pulsar' y sin una pulsación en camino. El título,
+// oculto: es adonde vuelve el foco cuando el pulsador se desactiva al tocarlo.
 function htmlPulsador(p, texto, activo) {
-  return `<div class="pulsador-caja">
+  return `<h1 class="visualmente-oculto" tabindex="-1">Pulsador</h1>
+    <div class="pulsador-caja">
       <button type="button" class="pulsador" data-a="pulsar" data-carta="${p.actual.id}" ${activo ? '' : 'disabled'}>${texto}</button>
     </div>`;
 }
@@ -152,13 +154,16 @@ export function motivoNoCorregir(g, indice, parte) {
 // a ✓ o al revés). accion: el data-a de las marcas ('corregir' en la pantalla, 'm-corregir' en el mando);
 // estilo(uid): el style de cada fila (el color del jugador en la pantalla). Cada marca lleva lo que se veía
 // al pintarla (P12): la carta, la respuesta, la parte y el valor nuevo. Lo que el anfitrión rechazaría sale
-// desactivado y dice por qué; una marca null (la parte no se jugaba) no sale.
-export function htmlCorregir(g, { accion, enviando = false, estilo = () => '' } = {}) {
+// desactivado y dice por qué; una marca null (la parte no se jugaba) no sale. conTextoAcertado: si se ve lo
+// escrito en las partes acertadas; la pantalla, que la mira todo el grupo, no lo enseña hasta revelada (P16:
+// «Gurenge» ✓ daría la respuesta a quien rebota). Lo escrito en una ✗ se ve siempre: hace falta para corregir.
+export function htmlCorregir(g, { accion, enviando = false, estilo = () => '', conTextoAcertado = true } = {}) {
   return `<ul class="respuestas corregir">${g.ronda.respuestas.map((r, i) => {
     const j = g.jugadores.find((x) => x.uid === r.uid);
     const marcas = PARTES.filter((parte) => r.marcas?.[parte] === true || r.marcas?.[parte] === false).map((parte) => {
       const valor = r.marcas[parte];
-      const dicho = typeof r.texto?.[parte] === 'string' && r.texto[parte] ? ` «${esc(r.texto[parte])}»` : '';
+      const escrito = typeof r.texto?.[parte] === 'string' && r.texto[parte] && (!valor || conTextoAcertado);
+      const dicho = escrito ? ` «${esc(r.texto[parte])}»` : '';
       const motivo = motivoNoCorregir(g, i, parte);
       const nota = motivo && j ? `<span class="nota">${motivo}</span>` : '';
       return `<span class="marca-caja"><button type="button" class="marca-corregir ${valor ? 'bien' : 'mal'}" data-a="${accion}" data-carta="${g.actual.id}"

@@ -213,6 +213,9 @@ describe('mando del opening, modo hablada', () => {
     const html = htmlCuerpoMandoOpening(visto({ ronda: { ...visto().ronda, pendientes: ['artista', 'anime'] } }), sala, { marcas: ['cancion', 'anime'] });
     expect(html).toMatch(/data-a="m-marca" data-v="anime"[^>]*aria-pressed="true"/);
     expect(html).toMatch(/data-a="m-marca" data-v="artista"[^>]*aria-pressed="false"/);
+    // El ✓ no cambia el nombre accesible: el estado ya lo dice aria-pressed.
+    expect(html).toMatch(/data-v="anime" aria-pressed="true"><span aria-hidden="true">✓ <\/span>Anime \+3<\/button>/);
+    expect(html).toMatch(/data-v="artista" aria-pressed="false">Artista \+1<\/button>/);
     expect(html).not.toContain('data-v="cancion"');
     expect(dataset(html, 'm-puntuar').marcas).toBe('anime');
     expect(html).toContain('Artista +1');
@@ -328,8 +331,21 @@ describe('corrección manual, en el mando y en la pantalla', () => {
         const h = html(g, {});
         expect(dataset(marca(h, a, 0, 'cancion'))).toMatchObject({ a, carta: '7', respuesta: '0', parte: 'cancion', valor: '0' });
         expect(dataset(marca(h, a, 1, 'anime'))).toMatchObject({ respuesta: '1', parte: 'anime', valor: '1' });
-        expect(h).toContain('&lt;b&gt;Gurenge&lt;/b&gt;'); expect(h).not.toContain('<b>Gurenge</b>');
+        // P16: lo escrito en una ✓ sale en el mando siempre y en la pantalla solo en revelada.
+        if (donde === 'mando' || fase === 'revelada') expect(h).toContain('&lt;b&gt;Gurenge&lt;/b&gt;');
+        else expect(h).not.toContain('Gurenge');
+        expect(h).not.toContain('<b>Gurenge</b>');
         expect(h).toContain('&lt;i&gt;Leo&lt;/i&gt;'); expect(h).not.toContain('<i>Leo</i>');
+      }
+    });
+    test(`${donde}: lo escrito en una ✗ se ve en todas las fases, escapado (hace falta para corregir)`, () => {
+      for (const fase of ['revelada', 'sonando', 'respondiendo']) {
+        const g = visto(fase);
+        if (fase === 'respondiendo') g.ronda.turno = { uid: 'u1', limite: null };
+        g.ronda.respuestas[0].texto.anime = '<u>Demon</u>';
+        const h = html(g, {});
+        expect(marca(h, a, 0, 'anime')).toContain('data-valor="1"');
+        expect(h).toContain('Anime «&lt;u&gt;Demon&lt;/u&gt;» ✗'); expect(h).not.toContain('<u>Demon</u>');
       }
     });
     test(`${donde}: una ✗ cuya parte ya tiene otro sale desactivada y dice por qué`, () => {
