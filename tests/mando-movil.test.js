@@ -5,7 +5,7 @@ import { aPublico } from '../src/online/partida-anio.js';
 import { accionesMando, equipoJugadoPor, htmlPanelMando } from '../src/online/movil/mando.js';
 import { htmlCuerpoMandoOpening, marcasDe } from '../src/online/movil/mando-opening.js';
 import { aPublico as publicoOpening, crearPartida, pasarTiempo, procesarAccion } from '../src/online/partida-opening.js';
-import { datosPuntuar, htmlOpening } from '../src/online/pantalla/opening.js';
+import { datosCorregir, datosPuntuar, htmlOpening } from '../src/online/pantalla/opening.js';
 
 const partida = () => R.crear({
   equipos: [{ id: 'e0', nombre: 'Azules' }, { id: 'e1', nombre: 'Rojos' }],
@@ -287,5 +287,93 @@ describe('mando y pantalla del opening a la vez', () => {
     expect(enviadas[1].datos).toMatchObject({ carta: 1, turno: 1, anime: true });
     expect(procesarAccion(g, { uid: 'h', ...enviadas[1] }, mando)).toEqual({ ok: true });
     expect(g.jugadores.map((j) => j.puntos)).toEqual([2, 3]);
+  });
+});
+
+test('m-corregir lleva la respuesta, la parte y el valor del botón', async () => {
+  const enviar = vi.fn(async () => {});
+  await accionesMando('ABCD', enviar)['m-corregir']({ respuesta: '1', parte: 'anime', valor: '1' }, { actual: { id: 7 } });
+  expect(enviar).toHaveBeenLastCalledWith('corregir', { carta: 7, respuesta: 1, parte: 'anime', valor: true });
+});
+
+describe('corrección manual, en el mando y en la pantalla', () => {
+  const dataset = (etiqueta) => Object.fromEntries([...etiqueta.matchAll(/data-([a-z]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+  const etiquetas = (html, a) => [...html.matchAll(new RegExp(`<button[^>]*data-a="${a}"[^>]*>`, 'g'))].map((m) => m[0]);
+  const marca = (html, a, respuesta, parte) => etiquetas(html, a).find((e) => e.includes(`data-respuesta="${respuesta}"`) && e.includes(`data-parte="${parte}"`));
+  const sala = { meta: { juego: 'opening', estado: 'jugando', anfitrion: 'h' }, jugadores: {} };
+  // Ana escribió «<b>Gurenge</b>» y acertó la canción; Leo falló todo; luego Leo vuelve a sonar.
+  const visto = (fase = 'revelada') => ({
+    fase, modo: 'escrita', numero: 1, total: 5,
+    actual: fase === 'revelada' ? { id: 7, anime: 'Kimetsu no Yaiba', cancion: 'Gurenge', artistas: ['LiSA'], secuencia: 1, anio: 2019 } : { id: 7 },
+    jugadores: [{ uid: 'u1', nombre: 'Ana', puntos: 2 }, { uid: 'u2', nombre: '<i>Leo</i>', puntos: 0 }],
+    ranking: [],
+    reproduciendo: { pausado: false },
+    ronda: {
+      pendientes: ['artista', 'anime'], bloqueados: ['u1', 'u2'], ventana: null, turno: null, solucionVisible: false,
+      respuestas: [
+        { uid: 'u1', texto: { cancion: '<b>Gurenge</b>', artista: '', anime: '' }, marcas: { cancion: true, artista: false, anime: false }, puntos: 2 },
+        { uid: 'u2', texto: null, marcas: { cancion: false, artista: false, anime: false }, puntos: 0 },
+      ],
+    },
+  });
+
+  for (const [donde, html, a] of [
+    ['mando', (g, o) => htmlCuerpoMandoOpening(g, sala, o), 'm-corregir'],
+    ['pantalla', (g) => htmlOpening(g), 'corregir'],
+  ]) {
+    test(`${donde}: cada marca lleva la carta, la respuesta, la parte y el valor nuevo; lo escrito, escapado`, () => {
+      for (const fase of ['revelada', 'sonando', 'respondiendo']) {
+        const g = visto(fase);
+        if (fase === 'respondiendo') g.ronda.turno = { uid: 'u1', limite: null };
+        const h = html(g, {});
+        expect(dataset(marca(h, a, 0, 'cancion'))).toMatchObject({ a, carta: '7', respuesta: '0', parte: 'cancion', valor: '0' });
+        expect(dataset(marca(h, a, 1, 'anime'))).toMatchObject({ respuesta: '1', parte: 'anime', valor: '1' });
+        expect(h).toContain('&lt;b&gt;Gurenge&lt;/b&gt;'); expect(h).not.toContain('<b>Gurenge</b>');
+        expect(h).toContain('&lt;i&gt;Leo&lt;/i&gt;'); expect(h).not.toContain('<i>Leo</i>');
+      }
+    });
+    test(`${donde}: una ✗ cuya parte ya tiene otro sale desactivada y dice por qué`, () => {
+      const h = html(visto(), {});
+      expect(marca(h, a, 1, 'cancion')).toMatch(/disabled/);
+      expect(h).toContain('Esa parte ya la acertó otro jugador');
+      expect(marca(h, a, 1, 'anime')).not.toMatch(/disabled/);
+      expect(marca(h, a, 0, 'cancion')).not.toMatch(/disabled/);
+    });
+    test(`${donde}: una marca null (la parte no se jugaba) no se puede tocar`, () => {
+      const g = visto();
+      g.ronda.respuestas[1].marcas.cancion = null;
+      expect(marca(html(g, {}), a, 1, 'cancion')).toBeUndefined();
+    });
+  }
+
+  test('mando: enviando, las marcas se desactivan', () => {
+    const h = htmlCuerpoMandoOpening(visto(), sala, { enviando: true });
+    expect(marca(h, 'm-corregir', 0, 'cancion')).toMatch(/disabled/);
+  });
+
+  test('un toque en el mando o en la pantalla envía lo pintado, aunque la partida ya haya cambiado', async () => {
+    const enviar = vi.fn(async () => {});
+    const d = dataset(marca(htmlCuerpoMandoOpening(visto(), sala), 'm-corregir', 0, 'cancion'));
+    await accionesMando('ABCD', enviar)['m-corregir'](d, { ...visto(), actual: { id: 8 } });
+    expect(enviar).toHaveBeenLastCalledWith('corregir', { carta: 7, respuesta: 0, parte: 'cancion', valor: false });
+    expect(datosCorregir(dataset(marca(htmlOpening(visto()), 'corregir', 1, 'anime'))))
+      .toEqual({ carta: 7, respuesta: 1, parte: 'anime', valor: true });
+  });
+
+  test('de punta a punta: corregir desde el mando un ✗ a ✓ suma los puntos', async () => {
+    const op = { id: 1, anime: 'Kimetsu no Yaiba', ingles: 'Demon Slayer', sinonimos: [], cancion: 'Gurenge', artistas: ['LiSA'], anio: 2019, secuencia: 1, audio: 'https://a/1.ogg' };
+    const g = crearPartida([{ id: 'u1', nombre: 'Ana' }, { id: 'u2', nombre: 'Leo' }], { modo: 'escrita' }, [op, { ...op, id: 2 }]);
+    const mando = { esMando: true, ahora: 0 };
+    procesarAccion(g, { uid: 'u1', tipo: 'pulsar', datos: { carta: 1 }, hora: 0 }, mando);
+    pasarTiempo(g, 400);
+    procesarAccion(g, { uid: 'u1', tipo: 'responder', datos: { carta: 1, cancion: 'gurenge', artista: '', anime: 'kimetsu no yaba' } }, { esMando: false, ahora: 500 });
+    expect(g.ronda.respuestas[0].marcas).toEqual({ cancion: true, artista: false, anime: true });
+    // Ana escribió mal el artista, pero el grupo lo da por bueno.
+    const enviar = vi.fn(async () => {});
+    const d = dataset(marca(htmlCuerpoMandoOpening(publicoOpening(g), sala), 'm-corregir', 0, 'artista'));
+    await accionesMando('ABCD', enviar)['m-corregir'](d, publicoOpening(g));
+    const [tipo, datos] = enviar.mock.lastCall;
+    expect(procesarAccion(g, { uid: 'h', tipo, datos }, mando)).toEqual({ ok: true });
+    expect(g.jugadores[0].puntos).toBe(6); expect(g.fase).toBe('revelada');
   });
 });

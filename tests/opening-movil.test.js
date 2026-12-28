@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest';
-import { htmlOpeningMovil, queHagoOpening } from '../src/online/movil/opening-estado.js';
+import { describe, expect, test } from 'vitest';
+import {
+  datosRespuesta, estadoParte, htmlFormularioEscrita, htmlOpeningMovil, htmlSugerencias, motivoNoCorregir, parteDeOtro,
+  queHagoOpening,
+} from '../src/online/movil/opening-estado.js';
 import { descartaToque } from '../src/online/movil/opening.js';
 
 const p = ({ fase, ventana = null, bloqueados = [], turno = null, solucionVisible = false, actual = { id: 1, audio: 'a' } }) => ({
@@ -34,7 +37,7 @@ test('el pulsador lleva la carta y se desactiva enviando', () => {
 });
 test('toque recién pintado: el mando nunca; el pulsador solo si antes no se veía el pulsador', () => {
   // Recién pintado (a los 100 ms) y ya mirado (a los 1000 ms).
-  for (const a of ['m-ver', 'm-puntuar', 'm-saltar', 'm-siguiente-op', 'm-revelar']) {
+  for (const a of ['m-ver', 'm-puntuar', 'm-saltar', 'm-siguiente-op', 'm-revelar', 'm-corregir']) {
     expect(descartaToque(a, 'revelada', 0, 100)).toBe(true);
     expect(descartaToque(a, 'revelada', 0, 1000)).toBe(false);
   }
@@ -47,4 +50,82 @@ test('toque recién pintado: el mando nunca; el pulsador solo si antes no se ve�
   // Ni expulsar ni las marcas, que no cambian la partida.
   expect(descartaToque('m-expulsar', 'revelada', 0, 100)).toBe(false);
   expect(descartaToque('m-marca', 'revelada', 0, 100)).toBe(false);
+  expect(descartaToque('sugerencia', 'mi-turno', 0, 100)).toBe(false);
+});
+test('parteDeOtro', () => {
+  const ronda = { respuestas: [{ marcas: { cancion: true, artista: false, anime: null } }, { marcas: { cancion: null, artista: false, anime: true } }] };
+  expect(parteDeOtro(ronda, 1, 'cancion')).toBe(true); expect(parteDeOtro(ronda, 0, 'cancion')).toBe(false);
+  expect(parteDeOtro(ronda, 0, 'anime')).toBe(true); expect(parteDeOtro(ronda, 0, 'artista')).toBe(false);
+});
+test('datosRespuesta', () => {
+  const p = { actual: { id: 7 }, ronda: { pendientes: ['cancion', 'anime'] } };
+  expect(datosRespuesta(p, { cancion: ' Gurenge ', artista: 'LiSA', anime: 'x'.repeat(100) }))
+    .toEqual({ carta: 7, cancion: ' Gurenge ', artista: '', anime: 'x'.repeat(80) });
+});
+test('datosRespuesta: nunca undefined, aunque falte un campo', () => {
+  const p = { actual: { id: 7 }, ronda: { pendientes: ['cancion', 'artista', 'anime'] } };
+  expect(datosRespuesta(p, { cancion: 'Gurenge' })).toEqual({ carta: 7, cancion: 'Gurenge', artista: '', anime: '' });
+});
+
+describe('formulario de la respuesta escrita', () => {
+  // Ana ya acertó la canción; el opening no tiene intérprete (P4): el artista nunca estuvo en pendientes.
+  const ronda = {
+    pendientes: ['anime'], bloqueados: ['u1'], turno: { uid: 'u2', limite: 1 },
+    respuestas: [{ uid: 'u1', texto: { cancion: 'Gurenge', artista: '', anime: '' }, marcas: { cancion: true, artista: null, anime: false }, puntos: 2 }],
+  };
+  test('estadoParte: libre, ya acertada u oculta (no se jugaba)', () => {
+    expect(estadoParte(ronda, 'anime')).toBe('libre');
+    expect(estadoParte(ronda, 'cancion')).toBe('acertada');
+    expect(estadoParte(ronda, 'artista')).toBe('oculta');
+  });
+  test('tres campos de 80 con su nombre; lo acertado, desactivado; lo que no se jugaba, oculto', () => {
+    const html = htmlFormularioEscrita({ ronda });
+    expect([...html.matchAll(/<md-outlined-text-field[^>]*maxlength="80"/g)]).toHaveLength(3);
+    for (const nombre of ['Canción', 'Artista', 'Anime']) expect(html).toContain(`label="${nombre}"`);
+    expect(html).toMatch(/name="cancion"[^>]*disabled[^>]*supporting-text="✓ ya acertada"/);
+    expect(html).toMatch(/data-parte="artista" hidden/);
+    expect(html).not.toMatch(/name="anime"[^>]*disabled/);
+    expect(html).toContain('type="submit"'); expect(html).toContain('Enviar');
+  });
+  test('sugerencias: botones que rellenan el campo, escapados', () => {
+    const html = htmlSugerencias('anime', ['Kimetsu no Yaiba', '<b>Ojo</b>']);
+    expect(html).toContain('data-a="sugerencia" data-parte="anime" data-v="Kimetsu no Yaiba"');
+    expect(html).toContain('&lt;b&gt;Ojo&lt;/b&gt;'); expect(html).not.toContain('<b>Ojo</b>');
+    expect(htmlSugerencias('anime', [])).toBe('');
+  });
+  test('mi turno en escrita: la cuenta, de 20 s si no se dice otra', () => {
+    const p = {
+      modo: 'escrita', fase: 'respondiendo', numero: 1, total: 5, actual: { id: 1 },
+      jugadores: [{ uid: 'u2', nombre: 'Leo', puntos: 0 }], ranking: [{ uid: 'u2', nombre: 'Leo', puntos: 0, puesto: 1 }], ronda,
+    };
+    const q = queHagoOpening(p, 'u2');
+    expect(q.vista).toBe('mi-turno');
+    expect(htmlOpeningMovil(p, q)).toContain('20 s');
+    expect(htmlOpeningMovil(p, q, { cuenta: 4200 })).toContain('5 s');
+  });
+});
+
+describe('qué se puede corregir', () => {
+  const g = {
+    jugadores: [{ uid: 'u1', nombre: 'Ana', puntos: 2 }, { uid: 'u2', nombre: 'Leo', puntos: 0 }],
+    ronda: {
+      respuestas: [
+        { uid: 'u1', marcas: { cancion: true, artista: false, anime: false }, puntos: 2 },
+        { uid: 'u2', marcas: { cancion: false, artista: false, anime: null }, puntos: 0 },
+        { uid: 'u9', marcas: { cancion: false, artista: false, anime: false }, puntos: 0 },
+      ],
+    },
+  };
+  test('una marca a ✗ cuya parte ya tiene otro, no; null, no; quien ya no juega, no', () => {
+    expect(motivoNoCorregir(g, 0, 'cancion')).toBe(null);
+    expect(motivoNoCorregir(g, 0, 'anime')).toBe(null);
+    expect(motivoNoCorregir(g, 1, 'cancion')).toBe('Esa parte ya la acertó otro jugador');
+    expect(motivoNoCorregir(g, 1, 'artista')).toBe(null);
+    expect(motivoNoCorregir(g, 1, 'anime')).toBe('No se jugaba');
+    expect(motivoNoCorregir(g, 2, 'anime')).toBe('Ya no está en la partida');
+  });
+  test('quitar un ✓ que dejaría al jugador en negativo, no (P9)', () => {
+    const vuelto = { ...g, jugadores: [{ uid: 'u1', nombre: 'Ana', puntos: 0 }, g.jugadores[1]] };
+    expect(motivoNoCorregir(vuelto, 0, 'cancion')).toBe('Se quedaría con puntos negativos');
+  });
 });

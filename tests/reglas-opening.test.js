@@ -306,3 +306,10 @@ test('el expulsado bloqueado no cuenta como quien puede pulsar', () => {
   expect(quitarJugador(g, 'u2')).toBe(true);
   expect(g.ronda.bloqueados).toEqual(['u1', 'u2']); expect(g.fase).toBe('revelada');
 });
+
+test('escrita: el artista vale con nombre y apellido en cualquier orden; la canción, no', () => {
+  const g = crear({ jugadores, modo: 'escrita', openings: [op(20, 'Neon Genesis Evangelion', null, 'Zankoku na Tenshi no These', 'Yoko Takahashi', 1995), ...openings] });
+  turnoDe(g, 'u1', 0);
+  expect(responder(g, 'u1', { cancion: 'These Tenshi no na Zankoku', artista: 'Takahashi Yoko', anime: '' }, 1000)).toBe(true);
+  expect(g.ronda.respuestas[0].marcas).toEqual({ cancion: false, artista: true, anime: false });
+});

@@ -1,6 +1,8 @@
 // Móvil, Adivina el opening: qué ve cada jugador con lo publicado, y su HTML. Lógica pura, sin Firebase ni
 // pantalla. La música suena solo en la pantalla de sala; aquí se pulsa y se ve cómo va la canción.
-import { TIEMPO_HABLADA_MS } from '../../juego-opening/reglas.js';
+import {
+  MAX_RESPUESTA, PARTES, PUNTOS, TIEMPO_ESCRITA_MS, TIEMPO_HABLADA_MS,
+} from '../../juego-opening/reglas.js';
 import { esc } from '../../ui/html.js';
 import { NOMBRE_PARTE, htmlSolucion } from '../../ui/opening.js';
 
@@ -67,11 +69,11 @@ function htmlCabecera(p, q) {
 }
 
 // El HTML de la vista. enviando: hay una pulsación en camino (el candado, cerrado). cuenta: los ms que me
-// quedan para responder (mi-turno); sin ella, los de entrada.
+// quedan para responder (mi-turno), contados en este móvil; sin ella, los de entrada.
 export function htmlOpeningMovil(p, q, { enviando = false, cuenta = null } = {}) {
   if (q.vista === 'cargando') return htmlTitulo('Mira la pantalla de la sala');
   const escrita = p.modo === 'escrita';
-  const restante = cuenta ?? (escrita ? (p.ronda.turno?.limite ?? 0) - Date.now() : TIEMPO_HABLADA_MS);
+  const restante = cuenta ?? (escrita ? TIEMPO_ESCRITA_MS : TIEMPO_HABLADA_MS);
   const cuerpo = {
     final: () => htmlFinal(p, q),
     revelada: () => `<section class="revelada-movil">${htmlSolucion(p.actual)}</section>${htmlMiResultado(p, q)}`,
@@ -84,4 +86,86 @@ export function htmlOpeningMovil(p, q, { enviando = false, cuenta = null } = {})
     'turno-de-otro': () => htmlTitulo(`${esc(q.quien ?? 'Otro jugador')} está respondiendo`),
   }[q.vista]();
   return `${htmlCabecera(p, q)}${cuerpo}`;
+}
+
+// Si otra respuesta de la ronda (no la indice) tiene esa parte acertada.
+export const parteDeOtro = (ronda, indice, parte) => ronda.respuestas.some((r, i) => i !== indice && r.marcas?.[parte] === true);
+
+// Lo que envía responder: lo escrito, cortado a MAX_RESPUESTA; '' (nunca undefined) en las partes que ya no
+// están en pendientes, que no se juegan.
+export function datosRespuesta(p, campos) {
+  const datos = { carta: p.actual.id };
+  for (const parte of PARTES) {
+    datos[parte] = p.ronda.pendientes.includes(parte) ? String(campos[parte] ?? '').slice(0, MAX_RESPUESTA) : '';
+  }
+  return datos;
+}
+
+// Cómo sale cada campo: 'libre' (pendiente), 'acertada' (ya la tiene alguien) u 'oculta' (no se juega: un
+// opening sin intérprete no tiene artista, P4, y en publico no se ve actual.artistas antes de revelar).
+export function estadoParte(ronda, parte) {
+  if (ronda.pendientes.includes(parte)) return 'libre';
+  return ronda.respuestas.some((r) => r.marcas?.[parte] === true) ? 'acertada' : 'oculta';
+}
+
+export const CATEGORIA = { cancion: 'canciones', artista: 'artistas', anime: 'animes' };
+export const YA_ACERTADA = '✓ ya acertada';
+
+// Las sugerencias de un campo: botones que lo rellenan al tocarlos (data-v, el nombre entero).
+export function htmlSugerencias(parte, lista) {
+  return lista.map((nombre) => `<button type="button" class="sugerencia" data-a="sugerencia" data-parte="${parte}" data-v="${esc(nombre)}">${esc(nombre)}</button>`).join('');
+}
+
+// El formulario de la respuesta escrita, vacío. Se pinta una vez por turno; luego, la vista solo cambia en
+// su sitio lo desactivado y las sugerencias, para no perder lo escrito.
+export function htmlFormularioEscrita(p) {
+  const campos = PARTES.map((parte) => {
+    const estado = estadoParte(p.ronda, parte);
+    return `<div class="campo-escrita" data-parte="${parte}"${estado === 'oculta' ? ' hidden' : ''}>
+      <md-outlined-text-field name="${parte}" label="${NOMBRE_PARTE[parte]}" maxlength="${MAX_RESPUESTA}" autocomplete="off"
+        autocapitalize="off" spellcheck="false"${estado === 'acertada' ? ` disabled supporting-text="${YA_ACERTADA}"` : ''}></md-outlined-text-field>
+      <div class="sugerencias" data-sugerencias="${parte}"></div>
+    </div>`;
+  }).join('');
+  return `<form class="respuesta-escrita" novalidate>${campos}
+      <div class="acciones"><md-filled-button type="submit">Enviar</md-filled-button></div>
+    </form>`;
+}
+
+const SIN_NOMBRE = 'Un jugador que ha salido';
+
+// Por qué no se puede corregir la parte de la respuesta indice (lo que el anfitrión rechazaría sin decir
+// nada), o null si se puede. g: el publico o la partida.
+export function motivoNoCorregir(g, indice, parte) {
+  const { ronda } = g;
+  const r = ronda.respuestas[indice];
+  const valor = r?.marcas?.[parte];
+  if (valor !== true && valor !== false) return 'No se jugaba';
+  const j = g.jugadores.find((x) => x.uid === r.uid);
+  if (!j) return 'Ya no está en la partida';
+  if (!valor && parteDeOtro(ronda, indice, parte)) return 'Esa parte ya la acertó otro jugador';
+  if (valor && j.puntos < PUNTOS[parte]) return 'Se quedaría con puntos negativos';
+  return null;
+}
+
+// Las respuestas de la ronda con lo escrito y una marca por parte jugada, que se toca para cambiarla (de ✗
+// a ✓ o al revés). accion: el data-a de las marcas ('corregir' en la pantalla, 'm-corregir' en el mando);
+// estilo(uid): el style de cada fila (el color del jugador en la pantalla). Cada marca lleva lo que se veía
+// al pintarla (P12): la carta, la respuesta, la parte y el valor nuevo. Lo que el anfitrión rechazaría sale
+// desactivado y dice por qué; una marca null (la parte no se jugaba) no sale.
+export function htmlCorregir(g, { accion, enviando = false, estilo = () => '' } = {}) {
+  return `<ul class="respuestas corregir">${g.ronda.respuestas.map((r, i) => {
+    const j = g.jugadores.find((x) => x.uid === r.uid);
+    const marcas = PARTES.filter((parte) => r.marcas?.[parte] === true || r.marcas?.[parte] === false).map((parte) => {
+      const valor = r.marcas[parte];
+      const dicho = typeof r.texto?.[parte] === 'string' && r.texto[parte] ? ` «${esc(r.texto[parte])}»` : '';
+      const motivo = motivoNoCorregir(g, i, parte);
+      const nota = motivo && j ? `<span class="nota">${motivo}</span>` : '';
+      return `<span class="marca-caja"><button type="button" class="marca-corregir ${valor ? 'bien' : 'mal'}" data-a="${accion}" data-carta="${g.actual.id}"
+        data-respuesta="${i}" data-parte="${parte}" data-valor="${valor ? 0 : 1}" aria-pressed="${valor}"${motivo || enviando ? ' disabled' : ''}>${NOMBRE_PARTE[parte]}${dicho} ${valor ? '✓' : '✗'}</button>${nota}</span>`;
+    }).join('');
+    const css = estilo(r.uid);
+    return `<li${css ? ` style="${css}"` : ''}><span class="quien"><b>${esc(j?.nombre ?? SIN_NOMBRE)}</b> <span class="puntos">(+${r.puntos})</span></span>
+      <span class="marcas-corregir">${marcas}</span></li>`;
+  }).join('')}</ul>`;
 }

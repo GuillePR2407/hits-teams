@@ -227,6 +227,41 @@
 .opening-movil .cuenta { margin: 0; font-variant-numeric: tabular-nums; }
 .opening-movil .ganado { margin: 0; }
 .opening-movil .ranking-opening li.yo b { color: var(--md-sys-color-primary); }
+/* El estado, el formulario escrito y el panel del mando van en tres sitios fijos (movil/opening.js). */
+.opening-movil .estado-opening { display: grid; gap: 12px; }
+.opening-movil :is(.sitio-respuesta, .sitio-mando):empty { display: none; }
+/* Escrita: los tres campos, cada uno con sus sugerencias debajo (botones que lo rellenan). */
+.respuesta-escrita { display: grid; gap: 12px; }
+.respuesta-escrita md-outlined-text-field { width: 100%; }
+.campo-escrita { display: grid; gap: 6px; }
+.campo-escrita[hidden] { display: none; }
+.sugerencias { display: flex; flex-wrap: wrap; gap: 6px; }
+.sugerencias:empty { display: none; }
+.sugerencia {
+  min-height: 40px; padding: 4px 12px; border-radius: var(--md-sys-shape-corner-small);
+  border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface); font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation;
+}
+.sugerencia:focus-visible { outline: 3px solid var(--md-sys-color-tertiary); outline-offset: 2px; }
+
+/* Opening: las respuestas de la canción, con una marca por parte que se toca para corregirla (pantalla y
+   mando). Botones nativos con aria-pressed, como las marcas del mando. */
+.respuestas.corregir li { display: grid; gap: 8px; }
+.respuestas.corregir .quien { overflow-wrap: anywhere; }
+.marcas-corregir { display: flex; flex-wrap: wrap; gap: 8px; }
+.marca-caja { display: inline-grid; gap: 2px; max-width: 100%; }
+.marca-caja .nota { font-size: var(--md-sys-typescale-body-small-size); }
+.respuestas .marca-corregir {
+  min-height: var(--toque, 48px); padding: 4px 14px; border-radius: var(--md-sys-shape-corner-small);
+  border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--md-sys-color-on-surface-variant);
+  font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation;
+}
+.respuestas .marca-corregir.bien {
+  border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+}
+.respuestas .marca-corregir:disabled { cursor: default; opacity: 0.6; }
+.respuestas .marca-corregir:focus-visible { outline: 3px solid var(--md-sys-color-tertiary); outline-offset: 2px; }
+.panel-mando .respuestas { font-size: inherit; margin: 0; }
 
 /* ---------- móvil: panel del mando de anfitrión ---------- */
 /* Plegable, para que no estorbe a quien además juega. Va al final: la jugada propia sigue arriba. */

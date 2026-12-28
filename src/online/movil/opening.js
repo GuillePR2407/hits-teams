@@ -1,14 +1,20 @@
 // Móvil, partida de Adivina el opening: el pulsador de cada jugador. Qué se ve en cada momento lo decide
-// opening-estado.js; aquí se pinta, se envía y se lleva el panel del mando, como en movil/partida.js.
-import { TIEMPO_HABLADA_MS } from '../../juego-opening/reglas.js';
-import { crearAviso, enfocar } from '../../ui/html.js';
+// opening-estado.js; aquí se pinta, se envía y se lleva el panel del mando, como en movil/partida.js. En modo
+// escrita, quien tiene el turno escribe la respuesta en un formulario con sugerencias del catálogo.
+import { cargarCatalogo, sugerenciasDe } from '../../juego-opening/catalogo.js';
+import { sugerir } from '../../juego-opening/comparar.js';
+import { PARTES, TIEMPO_ESCRITA_MS, TIEMPO_HABLADA_MS } from '../../juego-opening/reglas.js';
+import { crearAviso, enfocar, enviarConEnter } from '../../ui/html.js';
 import { enviarAccion, escucharSala } from '../repo.js';
 import { esMando } from '../sala.js';
-import { claveVista } from '../pantalla/opening.js';
+import { claveVista, mismoControl } from '../pantalla/opening.js';
 import { recienPintado } from '../pantalla/partida.js';
 import { crearCandado } from './jugada.js';
 import { accionesMando, htmlPanelMando } from './mando.js';
-import { htmlOpeningMovil, queHagoOpening, textoCuenta } from './opening-estado.js';
+import {
+  CATEGORIA, YA_ACERTADA, datosRespuesta, estadoParte, htmlFormularioEscrita, htmlOpeningMovil, htmlSugerencias,
+  queHagoOpening, textoCuenta,
+} from './opening-estado.js';
 
 // Las del mando que cambian la partida: todas salvo expulsar.
 const DE_PARTIDA = new Set(Object.keys(accionesMando(null, () => {})).filter((a) => a !== 'm-expulsar'));
@@ -22,6 +28,9 @@ export function descartaToque(accion, antes, desde, ahora) {
   if (accion === 'pulsar') return antes !== 'pulsar' && recienPintado(desde, ahora);
   return DE_PARTIDA.has(accion) && recienPintado(desde, ahora);
 }
+
+// El formulario escrito es de un turno: el de esta canción, tras estas respuestas, para este jugador.
+const claveTurno = (p) => `${p.numero}|${p.ronda.respuestas.length}|${p.ronda.turno?.uid}`;
 
 // Devuelve la función que desmonta la vista.
 export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
@@ -37,10 +46,27 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   let antes = null; // y la que había antes del último cambio
   let marcas = []; // las partes marcadas en el mando antes de "Confirmar"
   let claveMarcas = ''; // la claveVista de esas marcas: al cambiar, se borran
+  let claveForm = ''; // la claveTurno del formulario escrito que se ve ('' sin formulario)
+  let formDesde = 0; // cuándo apareció: la cuenta atrás de la escrita va desde aquí, con el reloj de este móvil
+  let enviada = ''; // la claveTurno de la respuesta ya enviada: una sola vez por turno
+  let sugerencias = null; // las del catálogo (sugerenciasDe), cuando cargue
+  let pidiendo = false;
+  const sugeridas = {}; // lo pintado en cada caja de sugerencias, para no repintarla si no cambia
+  let pintado = { estado: '', mando: '' };
 
   const app = document.createElement('main');
   app.className = 'pantalla-movil partida-movil opening-movil';
+  // Tres sitios fijos (F32): el estado, que se repinta entero; el formulario escrito, que se crea una vez por
+  // turno y no se repinta, para no perder lo escrito; y el panel del mando.
+  const estado = document.createElement('div');
+  estado.className = 'estado-opening';
+  const sitioForm = document.createElement('div');
+  sitioForm.className = 'sitio-respuesta';
+  const sitioMando = document.createElement('div');
+  sitioMando.className = 'sitio-mando';
+  app.append(estado, sitioForm, sitioMando);
   contenedor.replaceChildren(app);
+  enviarConEnter(app);
   const avisar = crearAviso(contenedor);
   const candado = crearCandado({
     alCaducar: () => {
@@ -50,10 +76,11 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
     },
   });
 
-  // Lo que me queda para responder: en escrita, hasta el límite del anfitrión; en hablada, 10 s contados aquí.
+  // Lo que me queda para responder, contado en este móvil (su reloj no es el del anfitrión): en escrita, 20 s
+  // desde que aparece el formulario; en hablada, 10 s desde que me toca.
   const restante = () => {
     if (q.vista !== 'mi-turno') return 0;
-    if (p.modo === 'escrita') return (p.ronda.turno?.limite ?? 0) - Date.now();
+    if (p.modo === 'escrita') return TIEMPO_ESCRITA_MS - (performance.now() - formDesde);
     return TIEMPO_HABLADA_MS - (performance.now() - vistoDesde);
   };
   const reloj = setInterval(() => {
@@ -62,6 +89,48 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
     const texto = textoCuenta(restante());
     if (el.textContent !== texto) el.textContent = texto;
   }, 250);
+
+  // El catálogo, una vez y solo si se juega en escrita (es un trozo aparte). Si no carga, sin sugerencias.
+  function cargarSugerencias() {
+    if (pidiendo) return;
+    pidiendo = true;
+    cargarCatalogo().then((catalogo) => {
+      if (!montada) return;
+      sugerencias = sugerenciasDe(catalogo);
+      for (const parte of PARTES) pintarSugerencias(parte);
+    }).catch((error) => console.error('No se ha podido cargar el catálogo para las sugerencias', error));
+  }
+
+  const campo = (parte) => sitioForm.querySelector(`[name="${parte}"]`);
+
+  // Hasta 6 nombres del catálogo para lo escrito en el campo; ninguno si está desactivado o ya es ese.
+  function pintarSugerencias(parte) {
+    const el = campo(parte);
+    const caja = sitioForm.querySelector(`[data-sugerencias="${parte}"]`);
+    if (!el || !caja) return;
+    const lista = sugerencias && !el.disabled
+      ? sugerir(el.value ?? '', sugerencias[CATEGORIA[parte]]).filter((x) => x !== el.value) : [];
+    const html = htmlSugerencias(parte, lista);
+    if (sugeridas[parte] === html) return;
+    sugeridas[parte] = html;
+    caja.innerHTML = html;
+  }
+
+  // Con el formulario ya puesto, un publico nuevo solo cambia lo desactivado (otro ha acertado una parte, o
+  // el mando la ha corregido) y las sugerencias. Lo escrito se queda.
+  function ajustarFormulario() {
+    for (const parte of PARTES) {
+      const el = campo(parte);
+      if (!el) continue;
+      const como = estadoParte(p.ronda, parte);
+      el.closest('.campo-escrita').hidden = como === 'oculta';
+      el.disabled = como !== 'libre';
+      el.supportingText = como === 'acertada' ? YA_ACERTADA : '';
+      pintarSugerencias(parte);
+    }
+    const boton = sitioForm.querySelector('[type="submit"]');
+    if (boton) boton.disabled = candado.cerrado() || enviada === claveForm;
+  }
 
   function pintar() {
     if (!montada) return;
@@ -78,15 +147,41 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
       claveMarcas = clave;
       marcas = [];
     }
+    if (p?.modo === 'escrita') cargarSugerencias();
     // Al repintar se pierde el foco: se devuelve al mismo control o, si ya no está o se ha desactivado
-    // (al enviar), al título de la vista, para que no caiga al principio de la página.
-    const habia = app.contains(document.activeElement);
-    const foco = habia ? document.activeElement.closest('[data-a]')?.dataset : null;
+    // (al enviar), al título de la vista, para que no caiga al principio de la página. En el formulario, que
+    // no se repinta, se queda donde está.
+    const activo = document.activeElement;
+    const habia = app.contains(activo);
+    const foco = habia ? activo.closest('[data-a]')?.dataset : null;
+
+    const escribir = q.vista === 'mi-turno' && p.modo === 'escrita';
+    const turno = escribir ? claveTurno(p) : '';
+    const nuevo = turno !== claveForm;
+    if (nuevo) {
+      claveForm = turno;
+      formDesde = performance.now();
+      for (const parte of PARTES) delete sugeridas[parte];
+      sitioForm.innerHTML = escribir ? htmlFormularioEscrita(p) : '';
+    }
+    if (escribir) ajustarFormulario();
+
     const enviando = candado.cerrado();
-    app.innerHTML = htmlOpeningMovil(p, q, { enviando, cuenta: restante() })
-      + (mando && sala ? htmlPanelMando(p, sala, { uid, abierto, enviando, marcas }) : '');
-    if (!habia) return;
-    const mismo = foco && [...app.querySelectorAll(`[data-a="${foco.a}"]`)].find((x) => x.dataset.v === foco.v);
+    const html = {
+      estado: htmlOpeningMovil(p, q, { enviando, cuenta: restante() }),
+      mando: mando && sala ? htmlPanelMando(p, sala, { uid, abierto, enviando, marcas }) : '',
+    };
+    // Solo lo que cambia: repintar el panel sin necesidad perdería un toque a medias.
+    if (html.estado !== pintado.estado) estado.innerHTML = html.estado;
+    if (html.mando !== pintado.mando) sitioMando.innerHTML = html.mando;
+    pintado = html;
+
+    if (nuevo && escribir) {
+      enfocar(PARTES.map(campo).find((el) => el && !el.disabled && !el.closest('[hidden]')));
+      return;
+    }
+    if (!habia || app.contains(activo)) return;
+    const mismo = foco && [...app.querySelectorAll(`[data-a="${foco.a}"]`)].find((x) => mismoControl(x.dataset, foco));
     enfocar(mismo && !mismo.disabled ? mismo : app.querySelector('h1[tabindex]'));
   }
 
@@ -99,6 +194,7 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
       console.error(`No se ha podido enviar: ${tipo}`, error);
       if (!montada) return;
       candado.abrir();
+      if (tipo === 'responder') enviada = ''; // no ha salido: se puede volver a enviar
       avisar('No se ha podido enviar. Comprueba la conexión y vuelve a intentarlo.');
       pintar();
     });
@@ -121,6 +217,14 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
     },
     ...accionesMando(c, enviar),
     'm-expulsar': expulsar,
+    // Rellena el campo con la sugerencia tocada.
+    sugerencia: (d) => {
+      const el = campo(d.parte);
+      if (!el || el.disabled) return;
+      el.value = d.v;
+      pintarSugerencias(d.parte);
+      enfocar(el);
+    },
     // Las marcas son de este móvil: no se envían hasta "Confirmar".
     'm-marca': (d) => {
       marcas = marcas.includes(d.v) ? marcas.filter((x) => x !== d.v) : [...marcas, d.v];
@@ -132,6 +236,16 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
     if (!b || b.disabled || !acciones[b.dataset.a]) return;
     if (descartaToque(b.dataset.a, antes, vistoDesde, performance.now())) return;
     acciones[b.dataset.a](b.dataset, p);
+  });
+  sitioForm.addEventListener('input', (ev) => {
+    if (ev.target?.localName === 'md-outlined-text-field') pintarSugerencias(ev.target.name);
+  });
+  // "Enviar" o Enter: lo escrito, una sola vez por turno.
+  sitioForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!p || q.vista !== 'mi-turno' || p.modo !== 'escrita' || enviada === claveForm || candado.cerrado()) return;
+    enviada = claveForm;
+    enviar('responder', datosRespuesta(p, Object.fromEntries(PARTES.map((parte) => [parte, campo(parte)?.value ?? '']))));
   });
   // Plegar el panel no repinta; el siguiente repintado lo deja igual. toggle no burbujea: en captura.
   app.addEventListener('toggle', (ev) => {

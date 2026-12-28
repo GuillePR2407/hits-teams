@@ -1,7 +1,7 @@
 // Pantalla de sala, partida de Adivina el opening: lo que mira todo el grupo. Suena el opening, se ve quién
 // ha pulsado y quién responde, la solución y el marcador. Los jugadores pulsan y responden desde el móvil;
-// aquí la pantalla (que es el anfitrión) puntúa lo que se dice en voz alta y pasa de canción. Nunca pulsa
-// ni responde por nadie.
+// aquí la pantalla (que es el anfitrión) puntúa lo que se dice en voz alta, corrige a mano lo que ha decidido
+// la regla y pasa de canción. Nunca pulsa ni responde por nadie.
 //
 // El audio sale de g (anfitrion.g()), nunca de publico (P11: el nombre del fichero dice el anime).
 import {
@@ -11,6 +11,7 @@ import { esc, crearAviso, enfocar } from '../../ui/html.js';
 import { color } from '../../ui/linea.js';
 import { crearReproductor, htmlDisco, pintarDisco } from '../../ui/reproductor.js';
 import { NOMBRE_PARTE, htmlSolucion, textoResultado } from '../../ui/opening.js';
+import { htmlCorregir } from '../movil/opening-estado.js';
 import { datosDelBoton, recienPintado } from './partida.js';
 import { crearDespues, htmlBotonesFinal } from './final.js';
 
@@ -21,7 +22,7 @@ const NO_REVANCHA = {
 };
 const SIN_AUDIO = 'No se pudo cargar el audio de este opening. Si pasa con todos, prueba la pantalla en Chrome, Edge o Firefox.';
 const EN_JUEGO = ['sonando', 'pulsado', 'respondiendo'];
-const DE_PARTIDA = new Set(['verRespuesta', 'puntuar', 'revelar', 'siguiente']);
+const DE_PARTIDA = new Set(['verRespuesta', 'puntuar', 'revelar', 'siguiente', 'corregir']);
 // Quien ya no está en g.jugadores: expulsado (su respuesta y su bloqueo siguen en la ronda).
 const SIN_NOMBRE = 'Un jugador que ha salido';
 
@@ -45,6 +46,12 @@ export function datosPuntuar(d) {
   };
 }
 
+// Lo que envía tocar una marca de las respuestas: la carta, la respuesta, la parte y el valor nuevo que tenía
+// al pintarla.
+export function datosCorregir(d) {
+  return { ...datosDelBoton(d), respuesta: Number(d.respuesta), parte: d.parte, valor: d.valor === '1' };
+}
+
 // Por puntos, con el color de cada uno por su orden en g.jugadores (R11). Los bloqueados en esta canción,
 // atenuados; quien responde, resaltado.
 function htmlMarcador(g) {
@@ -63,6 +70,9 @@ function htmlPartes(g) {
     return `<li class="${hecha ? 'hecha' : ''}">${hecha ? '✓ ' : ''}${NOMBRE_PARTE[p]}${hecha ? '<span class="visualmente-oculto"> (acertada)</span>' : ''}</li>`;
   }).join('')}</ul>`;
 }
+
+// El mismo control tras repintar: por data-v o, en las marcas de corregir, por respuesta y parte.
+export const mismoControl = (d, antes) => d.v === antes.v && d.respuesta === antes.respuesta && d.parte === antes.parte;
 
 const textoCuenta = (ms) => `${Math.max(0, Math.ceil(ms / 1000))} s`;
 
@@ -83,16 +93,11 @@ function htmlResponder(g, { marcas, cuenta }) {
     </section>`;
 }
 
+// Las respuestas de la canción, con lo escrito y sus marcas, que se tocan para corregirlas. En revelada,
+// aunque no haya ninguna; mientras suena, solo las que ya hay.
 function htmlRespuestas(g) {
-  const { respuestas } = g.ronda;
-  if (!respuestas.length) return '<p class="title-large">Nadie ha respondido.</p>';
-  return `<ul class="respuestas">${respuestas.map((r) => {
-    const partes = PARTES.filter((p) => r.marcas[p] === true || r.marcas[p] === false).map((p) => {
-      const dicho = typeof r.texto?.[p] === 'string' && r.texto[p] ? ` «${esc(r.texto[p])}»` : '';
-      return `<span class="${r.marcas[p] ? 'bien' : 'mal'}">${NOMBRE_PARTE[p]}${dicho} ${r.marcas[p] ? '✓' : '✗'}</span>`;
-    }).join(' · ');
-    return `<li style="${color(indiceDe(g, r.uid))}"><b>${esc(nombreDe(g, r.uid))}</b> ${partes} <span class="puntos">(+${r.puntos})</span></li>`;
-  }).join('')}</ul>`;
+  if (!g.ronda.respuestas.length) return g.fase === 'revelada' ? '<p class="title-large">Nadie ha respondido.</p>' : '';
+  return htmlCorregir(g, { accion: 'corregir', estilo: (uid) => color(indiceDe(g, uid)) });
 }
 
 function htmlFinal(g, ocupado) {
@@ -127,6 +132,7 @@ export function htmlOpening(g, { codigo = '', ocupado = null, marcas = [], cuent
       </div></section>
       ${fase === 'respondiendo' ? htmlResponder(g, { marcas, cuenta }) : ''}
       ${g.ronda.solucionVisible && !(fase === 'respondiendo' && g.modo === 'hablada') ? htmlSolucion(g.actual) : ''}
+      ${htmlRespuestas(g)}
       <div class="acciones">${saltar}</div>`;
   }
   return `<p class="headline-small numero">Canción ${g.numero} de ${g.total}</p>
@@ -236,7 +242,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     // Al repintar se pierde el foco: se devuelve al mismo control para quien usa teclado.
     const antes = app.contains(document.activeElement) ? document.activeElement.closest('[data-a]')?.dataset : null;
     app.innerHTML = htmlOpening(g, { codigo, ocupado, marcas, cuenta: restante() });
-    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v));
+    if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => mismoControl(x.dataset, antes)));
     ajustarAudio();
     pintarAudio();
     if (g.fase === 'sonando' && pasado()) acabar(sonandoId); // p. ej. vuelve a sonar tras una respuesta, ya al final
@@ -261,6 +267,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     puntuar: (d) => anfitrion.accionLocal('puntuar', datosPuntuar(d)),
     revelar: (d) => anfitrion.accionLocal('revelar', datosDelBoton(d)),
     siguiente: (d) => anfitrion.accionLocal('siguiente', datosDelBoton(d)),
+    corregir: (d) => anfitrion.accionLocal('corregir', datosCorregir(d)),
     revancha: () => despues('revancha', anfitrion.revancha, {
       ...NO_REVANCHA, error: 'No se pudieron cargar los openings. Revisad la conexión y probad otra vez.',
     }),
