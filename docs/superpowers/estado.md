@@ -49,10 +49,20 @@ El plan se escribió antes de las tareas 8–14, y la revisión previa ha encont
 
 Para retomar: *"sigue con la fase 2"*. Hay que aplicar las decisiones de `preflight.md` en el registro y después lanzar la tarea 1.
 
-**Bloqueo por decidir: AnimeThemes.** El 27-12 y el 28-12 su API respondió 503 con un desafío de Cloudflare. Una prueba desde el navegador, con origen github.io, falla además por CORS: falta `Access-Control-Allow-Origin`, seguramente porque la página del desafío no lo lleva. Sin la API no hay openings reales. Opciones:
-1. Esperar a que vuelva y probar de nuevo con `fetch` desde el navegador.
-2. Avanzar con un fixture escrito a mano y probar la partida real cuando vuelva.
-3. Buscar otra fuente, lo que cambia la decisión de usar solo AnimeThemes.
+**Decisión del 28-12: catálogo fijo con el audio de AnimeThemes.**
+
+Por qué:
+- La API de AnimeThemes (`api.animethemes.moe`) respondió 503 con un desafío de Cloudflare el 27-12 y el 28-12.
+- Desde el navegador, con origen github.io, también la bloquea CORS.
+- El audio sí funciona: `https://a.animethemes.moe/<Anime>-OP1.ogg` carga y suena desde github.io. Probado con Shingeki no Kyojin, Bakemonogatari y Naruto, de unos 90 s cada uno. El vídeo `v.animethemes.moe/….webm` también carga.
+
+Qué cambia en el plan de la fase 2:
+- **La tarea 1** deja de ser un cliente que consulta la API durante la partida. Pasa a ser un catálogo fijo en el proyecto, como el del juego del año.
+- **Cada opening del catálogo** lleva: anime, canción, artista, año (para la época), sinónimos para el autocompletado y la URL `.ogg`.
+- **El catálogo** se genera una sola vez y se guarda en el repo. Si la API vuelve, con un script; si no, a mano con ayuda de Jikan o AniList, comprobando que cada URL de audio existe.
+- **El juego no depende de la API**, así que desaparecen el error "AnimeThemes saturado" y el reintento.
+
+Esta decisión anula los puntos del `preflight.md` que dependían del cliente de la API: la paginación, `Retry-After` y la fixture de respuesta.
 
 Después viene la fase 3, listas de YouTube (#19–#23). Su plan aún no está escrito.
 
