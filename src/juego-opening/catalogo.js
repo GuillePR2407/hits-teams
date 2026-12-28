@@ -8,18 +8,27 @@ export function cargarCatalogo() {
   return import('./openings.json').then((m) => m.default);
 }
 
+const normal = (t) => String(t ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const claveCancion = (o) => [normal(o.cancion), ...o.artistas.map(normal).sort()].join('|');
+
+// Los de la época, barajados con azar; como mucho uno por franquicia (las secuelas cuentan como una)
+// y nunca la misma canción dos veces (título y artistas normalizados).
 export function elegirMazo(catalogo, { epoca, cantidad }, azar = Math.random) {
   const lista = catalogo.filter((o) => enEpoca(o, epoca));
   for (let i = lista.length - 1; i > 0; i--) {
     const j = Math.floor(azar() * (i + 1));
     [lista[i], lista[j]] = [lista[j], lista[i]];
   }
-  const animes = new Set();
+  const franquicias = new Set();
+  const canciones = new Set();
   const mazo = [];
   for (const o of lista) {
     if (mazo.length >= cantidad) break;
-    if (animes.has(o.anime)) continue;
-    animes.add(o.anime);
+    const franquicia = o.franquicia ?? o.anime;
+    const cancion = claveCancion(o);
+    if (franquicias.has(franquicia) || canciones.has(cancion)) continue;
+    franquicias.add(franquicia);
+    canciones.add(cancion);
     mazo.push(o);
   }
   return mazo;

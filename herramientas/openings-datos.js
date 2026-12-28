@@ -52,19 +52,28 @@ function audioDe(tema) {
   return URL_AUDIO + ogg(primera);
 }
 
+// Los sinónimos de AnimeThemes y después los de AniList: sin espacios, sin vacíos, sin repetidos
+// (por clave) y sin los que son el título o el nombre en inglés.
+function sinonimosDe(anime, media, nombre, ingles) {
+  const vistas = new Set([clave(nombre), clave(ingles)].filter(Boolean));
+  const textos = [...(anime.synonyms ?? []).map((s) => s?.text), ...(media?.synonyms ?? [])].map(texto);
+  return textos.filter((t) => { const k = clave(t); return k && !vistas.has(k) && vistas.add(k); });
+}
+
 export function openingsDeAnime(anime, { media = null, max = MAX_OP_POR_ANIME } = {}) {
   const nombre = texto(anime.title?.romaji);
-  const ingles = anime.title?.english ?? media?.title?.english ?? null;
-  const fuera = new Set([clave(nombre), clave(ingles)].filter(Boolean));
-  const sinonimos = (anime.synonyms ?? []).map((s) => texto(s?.text)).filter((s) => s && !fuera.has(clave(s)));
+  const ingl = texto(anime.title?.english) || texto(media?.title?.english);
+  const ingles = ingl && clave(ingl) !== clave(nombre) ? ingl : null;
+  const sinonimos = sinonimosDe(anime, media, nombre, ingles);
+  const franquicia = anime.series?.nodes?.[0]?.slug || anime.slug;
   const lista = [];
   for (const t of anime.themes ?? []) {
     if (t.type !== 'OP' || t.group != null) continue;
     const cancion = texto(t.song?.title?.romaji);
     const artistas = interpretes(t);
     const audio = audioDe(t);
-    if (!cancion || !artistas.length || !audio) continue;
-    lista.push({ id: t.id, anime: nombre, ingles, sinonimos, cancion, artistas, anio: anime.year, secuencia: t.sequence ?? 1, audio });
+    if (!cancion || !audio) continue; // sin intérprete se queda, con artistas vacío (P4)
+    lista.push({ id: t.id, anime: nombre, ingles, sinonimos, cancion, artistas, anio: anime.year, secuencia: t.sequence ?? 1, audio, franquicia });
   }
   return lista.sort((a, b) => a.secuencia - b.secuencia).slice(0, max);
 }
@@ -88,6 +97,6 @@ export function ordenarCatalogo(openings) {
 export function resumenPorEpoca(catalogo, epocas) {
   return Object.fromEntries(Object.entries(epocas).map(([k, { desde, hasta }]) => {
     const de = catalogo.filter((o) => o.anio >= desde && o.anio <= hasta);
-    return [k, { openings: de.length, animes: new Set(de.map((o) => o.anime)).size }];
+    return [k, { openings: de.length, animes: new Set(de.map((o) => o.anime)).size, franquicias: new Set(de.map((o) => o.franquicia)).size }];
   }));
 }

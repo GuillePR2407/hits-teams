@@ -89,7 +89,7 @@ async function paginaAniList(anio, pagina) {
   return d.data.Page;
 }
 
-async function anio(a, sinEmparejar) {
+async function anio(a, { sinEmparejar, sinOp }) {
   const lista = [];
   for (const t of TEMPORADAS) lista.push(...animesDeTemporada(await pedirDatos(`year/${a}/${t}`)));
   const elegidos = [];
@@ -105,19 +105,22 @@ async function anio(a, sinEmparejar) {
       if (i >= media.length) break;
     }
     const m = media[i];
-    let hecho = false;
+    let resultado = 'sin-emparejar';
     for (const slug of emparejar(m, lista)) {
       if (usados.has(slug)) continue;
       const anime = (await pedirDatos(`anime/${slug}`))?.anime;
-      if (!anime || idAniList(anime) !== m.id) continue;
+      if (!anime) { console.log(`  404 en la página del anime ${slug} (AniList ${m.id})`); continue; }
+      if (idAniList(anime) !== m.id) continue;
       const ops = openingsDeAnime(anime, { media: m });
-      if (!ops.length) continue;
+      if (!ops.length) { resultado = 'sin-op'; continue; }
       usados.add(slug);
       elegidos.push(...ops);
-      hecho = true;
+      resultado = 'ok';
       break;
     }
-    if (!hecho) sinEmparejar.push(`${a} ${m.id} ${m.title.romaji}`);
+    const linea = `${a} ${m.id} ${m.title.romaji}`;
+    if (resultado === 'sin-emparejar') sinEmparejar.push(linea);
+    else if (resultado === 'sin-op') sinOp.push(linea);
   }
   return { openings: elegidos, animes: usados.size };
 }
@@ -125,15 +128,17 @@ async function anio(a, sinEmparejar) {
 async function main() {
   await leerBuildId();
   const todos = [];
-  const sinEmparejar = [];
+  const fallos = { sinEmparejar: [], sinOp: [] };
   for (let a = 1980; a <= AÑO_ACTUAL; a++) {
-    const antes = sinEmparejar.length;
-    const r = await anio(a, sinEmparejar);
+    const antes = [fallos.sinEmparejar.length, fallos.sinOp.length];
+    const r = await anio(a, fallos);
     todos.push(...r.openings);
-    console.log(`${a}: ${r.animes} anime, ${r.openings.length} openings, ${sinEmparejar.length - antes} sin emparejar`);
+    console.log(`${a}: ${r.animes} anime, ${r.openings.length} openings, ${fallos.sinEmparejar.length - antes[0]} sin emparejar, ${fallos.sinOp.length - antes[1]} sin OP válido`);
   }
-  console.log(`\nSin emparejar (${sinEmparejar.length}):`);
-  for (const s of sinEmparejar) console.log(`  ${s}`);
+  console.log(`\nNo están en AnimeThemes (sin emparejar, ${fallos.sinEmparejar.length}):`);
+  for (const s of fallos.sinEmparejar) console.log(`  ${s}`);
+  console.log(`\nEmparejados, pero sin ningún OP válido (${fallos.sinOp.length}):`);
+  for (const s of fallos.sinOp) console.log(`  ${s}`);
 
   const catalogo = ordenarCatalogo(todos);
   fs.writeFileSync(OUT, '[\n' + catalogo.map((o) => '  ' + JSON.stringify(o)).join(',\n') + '\n]\n');
@@ -142,10 +147,11 @@ async function main() {
   console.table(resumen);
 
   let codigo = 0;
-  for (const [k, { animes }] of Object.entries(resumen)) {
-    if (animes >= MIN_ANIME_POR_EPOCA) continue;
-    if (k === 'clasicos') console.log(`Clásicos: ${animes} anime; quita 'clasicos' de EPOCAS`);
-    else { console.error(`La época ${k} solo tiene ${animes} anime (mínimo ${MIN_ANIME_POR_EPOCA})`); codigo = 1; }
+  // El mínimo cuenta franquicias: una partida no repite franquicia (las secuelas cuentan como una).
+  for (const [k, { franquicias }] of Object.entries(resumen)) {
+    if (franquicias >= MIN_ANIME_POR_EPOCA) continue;
+    if (k === 'clasicos') console.log(`Clásicos: ${franquicias} franquicias; quita 'clasicos' de EPOCAS`);
+    else { console.error(`La época ${k} solo tiene ${franquicias} franquicias (mínimo ${MIN_ANIME_POR_EPOCA})`); codigo = 1; }
   }
   process.exitCode = codigo;
 }

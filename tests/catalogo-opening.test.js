@@ -3,7 +3,7 @@ import { EPOCAS, rangoEpoca, enEpoca } from '../src/juego-opening/epocas.js';
 import { elegirMazo, sugerenciasDe } from '../src/juego-opening/catalogo.js';
 import catalogo from '../src/juego-opening/openings.json';
 
-const o = (id, anime, anio) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg` });
+const o = (id, anime, anio, franquicia = anime) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg`, franquicia });
 const mini = [o(1, 'A', 2005), o(2, 'A', 2005), o(3, 'B', 2012), o(4, 'C', 2015), o(5, 'D', 1995)];
 
 test('rangoEpoca y enEpoca', () => {
@@ -21,6 +21,22 @@ test('elegirMazo: solo la época, uno por anime y como mucho la cantidad', () =>
   expect(todas).toHaveLength(2); expect(new Set(todas.map((x) => x.anime)).size).toBe(2);
   expect(todas.every((x) => x.anio >= 2000)).toBe(true);
 });
+test('elegirMazo: una sola por franquicia (secuelas) (P5)', () => {
+  const sagas = [o(1, 'Shingeki no Kyojin', 2013, 'shingeki'), o(2, 'Shingeki no Kyojin Season 2', 2017, 'shingeki'), o(3, 'Otro', 2018)];
+  for (let s = 0; s < 6; s++) {
+    const mazo = elegirMazo(sagas, { epoca: 'todas', cantidad: 5 }, () => s / 6);
+    expect(mazo).toHaveLength(2);
+    expect(mazo.filter((x) => x.franquicia === 'shingeki')).toHaveLength(1);
+  }
+});
+test('elegirMazo: la misma canción en dos anime sale una vez, comparando título y artistas normalizados', () => {
+  const lista = [{ ...o(1, 'A', 2010), cancion: 'Hikaru Nara', artistas: ['Goose house'] },
+                 { ...o(2, 'B', 2011), cancion: 'hikaru  nara!', artistas: ['GOOSE HOUSE'] },
+                 { ...o(3, 'C', 2012), cancion: 'Hikaru Nara', artistas: ['Otra'] }];
+  const mazo = elegirMazo(lista, { epoca: 'todas', cantidad: 5 });
+  expect(mazo).toHaveLength(2);
+  expect(mazo.map((x) => x.id)).toContain(3);
+});
 test('elegirMazo baraja con el azar que se le da', () => {
   const a = elegirMazo(mini, { epoca: 'todas', cantidad: 3 }, () => 0).map((x) => x.id);
   expect(elegirMazo(mini, { epoca: 'todas', cantidad: 3 }, () => 0).map((x) => x.id)).toEqual(a);
@@ -30,15 +46,17 @@ test('sugerenciasDe: sin repetidos y ordenadas', () => {
                  { ...o(2, 'A', 2011), cancion: 'x ', artistas: ['Y'] }];
   expect(sugerenciasDe(lista)).toEqual({ canciones: ['x'], artistas: ['Y', 'Z'], animes: ['A', 'B', 'Bee'] });
 });
-test('el catálogo: bien formado, ids únicos y cada época con al menos 30 anime (Review Focus 6)', () => {
+test('el catálogo: bien formado, ids únicos y cada época con al menos 30 franquicias (Review Focus 6)', () => {
   expect(new Set(catalogo.map((x) => x.id)).size).toBe(catalogo.length);
   for (const x of catalogo) {
     expect(x).toEqual({ id: expect.any(Number), anime: expect.any(String), ingles: x.ingles === null ? null : expect.any(String),
       sinonimos: expect.any(Array), cancion: expect.any(String), artistas: expect.any(Array), anio: expect.any(Number),
-      secuencia: expect.any(Number), audio: expect.stringMatching(/^https:\/\/a\.animethemes\.moe\/.+\.ogg$/) });
-    expect(x.artistas.length).toBeGreaterThan(0);
+      secuencia: expect.any(Number), audio: expect.stringMatching(/^https:\/\/a\.animethemes\.moe\/.+\.ogg$/),
+      franquicia: expect.any(String) });
+    expect(x.cancion.trim()).not.toBe('');
+    expect(x.artistas.every((a) => typeof a === 'string' && a.trim() !== '')).toBe(true);
   }
   for (const clave of Object.keys(EPOCAS)) {
-    expect(new Set(catalogo.filter((x) => enEpoca(x, clave)).map((x) => x.anime)).size, clave).toBeGreaterThanOrEqual(30);
+    expect(new Set(catalogo.filter((x) => enEpoca(x, clave)).map((x) => x.franquicia)).size, clave).toBeGreaterThanOrEqual(30);
   }
 });

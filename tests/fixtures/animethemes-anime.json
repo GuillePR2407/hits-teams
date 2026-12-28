@@ -24,6 +24,16 @@
           "link": "https://anilist.co/anime/101922"
         }
       ],
+      "series": {
+        "nodes": [
+          {
+            "slug": "kimetsu_no_yaiba",
+            "title": {
+              "romaji": "Kimetsu no Yaiba"
+            }
+          }
+        ]
+      },
       "themes": [
         {
           "id": 9139,
