@@ -1,4 +1,5 @@
 // El catálogo fijo de openings (openings.json, generado por herramientas/generar-openings.js).
+import { normalizar } from './comparar.js';
 import { enEpoca } from './epocas.js';
 
 export const MIN_OPENINGS = 5;
@@ -8,7 +9,7 @@ export function cargarCatalogo() {
   return import('./openings.json').then((m) => m.default);
 }
 
-const normal = (t) => String(t ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const normal = (t) => normalizar(t).replace(/ /g, '');
 const claveCancion = (o) => [normal(o.cancion), ...o.artistas.map(normal).sort()].join('|');
 
 // Los de la época, barajados con azar; como mucho uno por franquicia (las secuelas cuentan como una)
