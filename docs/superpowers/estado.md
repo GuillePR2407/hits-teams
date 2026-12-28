@@ -34,27 +34,21 @@ Pruebas al cierre: `npm test` 176 ✅ · `npm run test:db` 49 ✅ (emulador) · 
 npx firebase deploy --only database --project hits-teams
 ```
 
-## Fase 2, Adivina el opening (#14–#18): terminada en la rama, sin juntar
+## Fase 2, Adivina el opening (#14–#18): terminada y publicada
 
-- **Rama:** `fase-2-opening` (último commit de código 1000a3b), sin subir a GitHub ni juntar con main.
-- **Registro:** `.superpowers/sdd/2026-12-27-fase-2-adivina-el-opening/progress.md` (no está en git), con todas las decisiones P1–P16.
-- **Estado:** las 11 tareas están hechas y revisadas, la revisión final de la rama está aprobada y su ronda de correcciones, revisada: lista para juntar.
-- **Pruebas al cierre:** `npm test` 345 ✅ · `npm run test:db` 51 ✅ (en la tarea 11) · `npm run build` ✅.
+- **Despliegue (28-12):** las reglas con los datos del opening están desplegadas en hits-teams, la fase 2 está en main (57c42a0) y en GitHub Pages, y #14–#18 están en Hecho en el kanban.
+- **Pruebas al cierre:** `npm test` 345 ✅ · `npm run test:db` 51 ✅ · `npm run build` ✅.
+- Las decisiones tomadas durante la fase (P1–P16) están en los commits y en este documento. El registro de trabajo se borró.
 
 Qué hay:
-- **Catálogo fijo:** `src/juego-opening/openings.json`, con 618 openings y audio de AnimeThemes, todos comprobados en el navegador. Se genera con `node herramientas/generar-openings.js`.
+- **Catálogo fijo:** `src/juego-opening/openings.json`, con 618 openings y audio de AnimeThemes, todos comprobados en el navegador. Se regenera con `node herramientas/generar-openings.js`.
 - **Épocas:** se elige al crear la sala. Cada partida lleva un opening por franquicia, como mucho.
 - **Comparación tolerante:** acepta faltas, el título corto antes de ':' y los artistas en cualquier orden.
 - **Pantalla de sala:** suena el audio (máx. 30 s, se para al pulsar) y muestra marcador, solución, correcciones y final con revancha.
 - **Móvil:** pulsador, estado de la ronda, llegada a mitad de partida con 0 puntos, sin elegir equipo.
 - **Modo hablada:** desde el mando del anfitrión, ver la respuesta, marcar las partes, confirmar, saltar y pasar a la siguiente.
 - **Modo escrita:** formulario con sugerencias, 20 s y corrección manual en la pantalla y en el mando.
-
-**Para juntarla con main (pedir permiso al usuario):**
-1. Desplegar las reglas nuevas, porque sin ellas producción rechaza `responder`, `puntuar` y `corregir`: `npx firebase deploy --only database --project hits-teams`.
-2. Juntar `fase-2-opening` con main y subirlo, de modo que GitHub Pages se publique solo.
-3. Marcar #14–#18 como Hecho en el kanban y cerrar los issues.
-4. Borrar la carpeta del registro de la fase 2.
+- **Sin probar todavía:** móviles reales, vibración y audio compartido en Discord.
 
 **Preguntas abiertas para el usuario:**
 - Mientras alguien responde en modo hablada, la solución se ve en la pantalla de sala si el anfitrión pulsa «Ver respuesta». Si rebota, ya se oculta, pero quien estaba mirando la ha visto. La alternativa es que, pulsado desde el mando, la solución salga solo en el mando.
