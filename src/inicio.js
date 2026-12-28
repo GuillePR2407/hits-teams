@@ -2,6 +2,9 @@ import { enviarConEnter, crearAviso } from './ui/html.js';
 import { decada } from './ui/linea.js';
 import { ir } from './router.js';
 import { crearSala } from './online/repo.js';
+import { MAX_JUGADORES } from './online/sala.js';
+import { CANCIONES } from './juego-anio/canciones.js';
+import { cabida } from './juego-anio/musica.js';
 import './inicio.css';
 
 // Una línea de muestra: dice de un vistazo de qué va el juego.
@@ -70,20 +73,33 @@ export function montarCrear(contenedor) {
         <md-outlined-select name="epoca" label="Época">${op(0, 0, 'Todas')}${op(1980, 0, 'Desde los 80')}${op(2000, 0, 'Desde el 2000')}</md-outlined-select>
         <md-outlined-select name="meta" label="Cartas para ganar">${op(5, 10, '5, partida corta')}${op(7, 10, '7')}${op(10, 10, '10, partida normal')}</md-outlined-select>
       </div>
+      <p class="nota cabida" aria-live="polite"></p>
       <md-filled-button type="submit">Crear sala</md-filled-button>
     </form>`;
   contenedor.replaceChildren(app);
   const avisar = crearAviso(app);
   const boton = app.querySelector('[type="submit"]');
 
+  const valor = nombre => app.querySelector(`[name="${nombre}"]`).value;
+  const opciones = () => ({ meta: valor('meta'), musica: valor('musica'), epoca: valor('epoca') });
+  // Cuántos equipos caben con las opciones elegidas: solo se dice si son menos que jugadores caben en la sala
+  // (con las que vienen puestas, todo mezclado y 10 cartas, caben todos).
+  const nota = app.querySelector('.cabida');
+  app.querySelector('.opciones').addEventListener('change', () => {
+    const { vale, equipos } = cabida(CANCIONES, opciones());
+    nota.textContent = vale && equipos < MAX_JUGADORES ? `Con estas opciones caben hasta ${equipos} equipos.` : '';
+  });
+
   app.querySelector('form').addEventListener('submit', async ev => {
     ev.preventDefault();
     if (boton.disabled) return;
-    const valor = nombre => app.querySelector(`[name="${nombre}"]`).value;
+    // Como "Jugar aquí": una sala con la que no se puede empezar ni se crea.
+    const { vale, hay, hacenFalta } = cabida(CANCIONES, opciones());
+    if (!vale) return avisar(`Con esos filtros hay ${hay} canciones y hacen falta ${hacenFalta}. Elegid más música o menos cartas para ganar.`);
     boton.disabled = true;
     boton.textContent = 'Creando la sala…';
     try {
-      const codigo = await crearSala({ juego: 'anio', opciones: { meta: valor('meta'), musica: valor('musica'), epoca: valor('epoca') } });
+      const codigo = await crearSala({ juego: 'anio', opciones: opciones() });
       if (montada) ir(`#/sala/${codigo}`);
     } catch (error) {
       console.error('No se ha podido crear la sala', error);

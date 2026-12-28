@@ -1,7 +1,19 @@
 // Canciones del juego del año: cuáles entran según las opciones y su audio de muestra en iTunes.
+import { cartasNecesarias } from './reglas.js';
 
 export const filtrarCanciones = (canciones, { musica, epoca }) =>
   canciones.filter(c => (musica === 'todo' || c.lang === musica) && c.year >= Number(epoca));
+
+// Antes de cargar el audio: si con esas opciones se puede jugar (con dos equipos, lo mínimo) y cuántos
+// equipos caben como mucho. Al cargar pueden quedar menos (las que no tienen muestra). Opciones en texto o número.
+export function cabida(canciones, opciones) {
+  const meta = Number(opciones.meta);
+  const hay = filtrarCanciones(canciones, opciones).length;
+  let equipos = 0;
+  while (equipos < hay && cartasNecesarias(equipos + 1, meta) <= hay) equipos++;
+  const hacenFalta = cartasNecesarias(2, meta);
+  return { vale: hay >= hacenFalta, hay, hacenFalta, equipos };
+}
 
 // JSONP: así se evita el bloqueo CORS de la API de iTunes.
 function pedirLote(ids) {
