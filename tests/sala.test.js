@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   ALFABETO, CADUCIDAD_MS, MAX_JUGADORES, equiposDesdeSala, esMando, estadoDeSala,
-  generarCodigo, nombreEquipoSugerido, nombreLibre, normalizarNombre, puedeEmpezar, repartoEspera,
-  rolEnSala, salaLlena,
+  equiposParaElegir, generarCodigo, nombreEquipoSugerido, nombreLibre, normalizarNombre, puedeEmpezar,
+  repartoEspera, rolEnSala, salaLlena, vistaJugador,
 } from '../src/online/sala.js';
 
 test('constantes', () => {
@@ -130,5 +130,51 @@ describe('sala de espera', () => {
     expect(nombreEquipoSugerido('Ana', ['equipo de ana'])).toBe('Equipo de Ana 2');
     expect(nombreEquipoSugerido('x'.repeat(24), [])).toHaveLength(24);
     expect(nombreEquipoSugerido('', ['Equipo'])).toBe('Equipo 2');
+  });
+});
+
+describe('con la partida empezada', () => {
+  const equipos = { a: { nombre: 'Azules' }, b: { nombre: 'Rojos' }, n: { nombre: 'Nuevos' } };
+  const sala = (estado, yo, extra = {}) => ({
+    meta: { anfitrion: 'pantalla', estado, ...extra.meta },
+    equipos,
+    jugadores: { yo: { nombre: 'Yo', conectado: true, ...yo } },
+    publico: extra.publico ?? null,
+  });
+
+  test('vistaJugador: quien no tiene equipo en la partida va a elegirlo', () => {
+    expect(vistaJugador(sala('espera', { equipo: 'a' }), 'yo')).toBe('espera');
+    expect(vistaJugador(sala(undefined, {}), 'yo')).toBe('espera');
+    expect(vistaJugador(sala('jugando', {}), 'yo')).toBe('espera');
+    expect(vistaJugador(sala('jugando', { equipo: 'borrado' }), 'yo')).toBe('espera');
+    expect(vistaJugador(sala('jugando', { equipo: 'n' }, { publico: { rechazados: ['n'] } }), 'yo')).toBe('espera');
+    // Con equipo, a la partida: aunque la pantalla aún no lo haya sumado.
+    expect(vistaJugador(sala('jugando', { equipo: 'a' }), 'yo')).toBe('partida');
+    expect(vistaJugador(sala('jugando', { equipo: 'n' }, { publico: { rechazados: [] } }), 'yo')).toBe('partida');
+    // Al acabar, todos ven el final; el mando lleva la partida aunque no juegue.
+    expect(vistaJugador(sala('final', {}), 'yo')).toBe('partida');
+    expect(vistaJugador(sala('jugando', {}, { meta: { mandos: { yo: true } } }), 'yo')).toBe('partida');
+  });
+
+  const reparto = repartoEspera(equipos, {});
+
+  test('equiposParaElegir: en la sala de espera, todos y el color por orden', () => {
+    const { lista, cabenMas } = equiposParaElegir(reparto.equipos, null);
+    expect(lista.map((e) => [e.id, e.color, e.enPartida])).toEqual([['a', 0, false], ['n', 1, false], ['b', 2, false]]);
+    expect(cabenMas).toBe(true);
+  });
+
+  test('equiposParaElegir: con la partida, primero los que juegan con su color de la partida', () => {
+    const publico = { equipos: [{ id: 'b' }, { id: 'a' }], rechazados: [] };
+    const { lista, cabenMas } = equiposParaElegir(reparto.equipos, publico);
+    expect(lista.map((e) => [e.id, e.color, e.enPartida])).toEqual([['b', 0, true], ['a', 1, true], ['n', 2, false]]);
+    expect(cabenMas).toBe(true);
+  });
+
+  test('equiposParaElegir: si ya se ha rechazado un equipo, no caben más: solo los que juegan', () => {
+    const publico = { equipos: [{ id: 'b' }, { id: 'a' }], rechazados: ['n'] };
+    const { lista, cabenMas } = equiposParaElegir(reparto.equipos, publico);
+    expect(lista.map((e) => e.id)).toEqual(['b', 'a']);
+    expect(cabenMas).toBe(false);
   });
 });

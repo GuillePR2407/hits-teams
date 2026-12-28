@@ -103,13 +103,15 @@
 .crear-equipo md-outlined-text-field { width: 100%; }
 .crear-equipo .fallo { color: var(--md-sys-color-error); }
 .crear-equipo .fallo:empty { display: none; }
+.crear-equipo.lleno > :not(.acciones), .crear-equipo.lleno md-filled-button { display: none; }
 
 /* ---------- pantalla de sala: partida del juego del año ---------- */
 /* Las piezas (disco, línea, revelación, final) son las de "Jugar aquí", en tema/base.css. Aquí se ajusta
    a una tele o una pestaña compartida: nadie la toca, se lee de lejos y el año es lo que más se ve. */
 .partida-pantalla { min-height: 100dvh; display: flex; flex-direction: column; }
 .partida-pantalla .barra { margin-top: auto; padding-top: 16px; }
-.partida-pantalla .linea + .acciones { margin-bottom: 24px; }
+.partida-pantalla .linea + :is(.acciones, .aviso-ausente) { margin-bottom: 24px; }
+.aviso-ausente > p { margin: 0; }
 /* Los huecos no se tocan aquí: solo marcan dónde puede ir la carta. */
 .hueco.quieto { display: block; opacity: .6; }
 /* En la tele el año es lo más grande de toda la partida: es el momento que todos esperan. En pantallas

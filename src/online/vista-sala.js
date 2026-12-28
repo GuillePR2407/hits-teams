@@ -5,7 +5,7 @@ import { uidActual } from './firebase.js';
 import * as repo from './repo.js';
 import { ahoraServidor, escucharSala, leerMeta, registrarToken, salir, unirse } from './repo.js';
 import { arrancarAnfitrion } from './anfitrion.js';
-import { esMando, estadoDeSala, rolEnSala, salaLlena } from './sala.js';
+import { esMando, estadoDeSala, rolEnSala, salaLlena, vistaJugador } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
 import { montarPartidaMovil } from './movil/partida.js';
@@ -48,6 +48,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   let soltarVista = null; // la vista montada dentro (sala de espera), con sus propias escuchas
   let pararAnfitrion = null; // el bucle del anfitrión: uno por visita de la pantalla, en espera y en juego
   let conError = false;
+  let alVolver = null; // "Volver a entrar", tras sacarte de la sala
 
   function cambiarVista(montar) {
     soltarVista?.();
@@ -63,6 +64,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       const a = ev.target.closest('[data-a]')?.dataset.a;
       if (a === 'inicio') ir('#/');
       else if (a === 'reintentar') location.reload();
+      else if (a === 'volver') alVolver?.();
       else if (a === 'usar') {
         pintarPantalla().catch((error) => {
           console.error('No se ha podido recuperar la sala', error);
@@ -152,8 +154,10 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   // empezada o acabada, a la partida. Cambia de una a otra sin recargar cuando cambia meta.estado.
   function seguirMovil(uid) {
     let sala;
-    let visto; // vista pintada; null = formulario; '' = sala llena; si no, 'espera:nombre' o 'partida:nombre'
+    let visto; // vista pintada; null = formulario; '' = sala llena; 'sacado'; si no, 'espera:nombre' o 'partida:nombre'
     let entrando = false;
+    let dentro = false; // mi nodo en jugadores estaba en el último cambio
+    let sacado = false; // ha desaparecido (expulsar, R9): se avisa hasta que toca "Volver a entrar"
     let pedido = false; // el token de mando ya se ha enviado en esta visita
 
     // Con ?mando=token (el QR de la pantalla), ya dentro de la sala se pide el mando (R7). Cuando llega, el
@@ -182,19 +186,37 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       if (!sala.meta) return pintarError('no-existe');
       pedirMando();
       let nombre = sala.jugadores?.[uid]?.nombre ?? null;
+      if (dentro && !nombre) sacado = true;
+      dentro = !!nombre;
       if (!nombre && salaLlena(sala.jugadores, uid)) nombre = '';
-      const modo = sala.meta.estado === 'espera' ? 'espera' : 'partida';
-      const vista = nombre ? `${modo}:${nombre}` : nombre;
+      const modo = vistaJugador(sala, uid);
+      const vista = nombre ? `${modo}:${nombre}` : sacado ? 'sacado' : nombre;
       if (vista === visto) return;
       visto = vista;
       const alFallar = () => pintarError('fallo');
-      if (nombre === '') pintarError('llena');
+      if (vista === 'sacado') pintarSacado();
+      else if (nombre === '') pintarError('llena');
       else if (nombre && modo === 'espera') cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar }));
       else if (nombre) cambiarVista(() => montarPartidaMovil(contenedor, c, uid, { alFallar }));
       else {
         cambiarVista(null);
         montarUnirse(contenedor, c, entrar);
       }
+    }
+
+    // Expulsar es sacar, no vetar: se puede volver a entrar, como un jugador más.
+    function pintarSacado() {
+      alVolver = () => {
+        sacado = false;
+        actualizar();
+      };
+      pintar('sala-mensaje', `
+        <h1 class="headline-large">Te han sacado de la sala</h1>
+        <p class="nota">Si ha sido sin querer, puedes volver a entrar.</p>
+        <div class="acciones">
+          <md-filled-button data-a="volver">Volver a entrar</md-filled-button>
+          <md-filled-tonal-button data-a="inicio">Volver al inicio</md-filled-tonal-button>
+        </div>`);
     }
 
     async function entrar(nombre) {

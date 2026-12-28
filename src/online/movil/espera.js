@@ -1,10 +1,12 @@
 // Móvil, sala de espera: unirse a un equipo, crear uno (también para jugar en solitario) o cambiar de equipo.
+// También la ve, con la partida empezada, quien llega tarde o se ha quedado sin equipo en ella (vistaJugador):
+// se une a uno de los que juegan o crea otro, que entra en la partida con 1 carta y 2 fichas.
 import { esc, crearAviso, enviarConEnter } from '../../ui/html.js';
 import { color } from '../../ui/linea.js';
 import { ir } from '../../router.js';
 import { uidActual } from '../firebase.js';
 import { crearEquipo, elegirEquipo, escucharSala } from '../repo.js';
-import { esMando, nombreEquipoSugerido, repartoEspera } from '../sala.js';
+import { equiposParaElegir, esMando, nombreEquipoSugerido, repartoEspera } from '../sala.js';
 import { ESPERA_MS } from './jugada.js';
 import { accionesMando, htmlPanelMando } from './mando.js';
 
@@ -25,7 +27,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     <header>
       <p class="title-medium quien">Sala <strong class="codigo">${esc(c)}</strong></p>
       <h1 class="headline-large estado-equipo"></h1>
-      <p class="nota">Puedes cambiar de equipo hasta que empiece la partida.</p>
+      <p class="nota nota-equipo"></p>
     </header>
     <div class="sitio-mando"></div>
     <ul class="opciones-equipo" aria-label="Equipos"></ul>
@@ -43,6 +45,8 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
 
   const estado = app.querySelector('.estado-equipo');
   const quien = app.querySelector('.quien');
+  const nota = app.querySelector('.nota-equipo');
+  const formulario = app.querySelector('.crear-equipo');
   const opciones = app.querySelector('.opciones-equipo');
   const campo = app.querySelector('[name="equipo"]');
   const fallo = app.querySelector('.fallo');
@@ -59,13 +63,27 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     panelPintado = panel;
     const mio = equipos.find((e) => e.miembros.some((m) => m.uid === uid));
     const yo = [...equipos.flatMap((e) => e.miembros), ...sinEquipo].find((m) => m.uid === uid);
-    estado.textContent = mio ? `Juegas en ${mio.nombre}` : 'Elige tu equipo';
+    const empezada = (sala.meta?.estado ?? 'espera') !== 'espera';
+    const { lista, cabenMas } = equiposParaElegir(equipos, empezada ? sala.publico : null);
+    const rechazado = !!mio && !!sala.publico?.rechazados?.includes(mio.id);
+    if (!empezada) {
+      estado.textContent = mio ? `Juegas en ${mio.nombre}` : 'Elige tu equipo';
+      nota.textContent = 'Puedes cambiar de equipo hasta que empiece la partida.';
+    } else if (rechazado) {
+      estado.textContent = `${mio.nombre} no cabe en la partida`;
+      nota.textContent = 'No quedan canciones para un equipo más. Únete a uno de los que juegan.';
+    } else {
+      estado.textContent = 'La partida ya ha empezado';
+      nota.textContent = cabenMas ? 'Únete a un equipo o crea uno: un equipo nuevo entra con 1 carta y 2 fichas.'
+        : 'Ya no caben más equipos: únete a uno de los que juegan.';
+    }
+    formulario.classList.toggle('lleno', !cabenMas); // sin sitio para otro equipo, solo queda "Volver al inicio"
     if (yo) quien.innerHTML = `Eres <strong>${esc(yo.nombre)}</strong>, en la sala <strong class="codigo">${esc(c)}</strong>`;
-    opciones.innerHTML = equipos.map((e, i) => {
-      const esMio = e === mio;
+    opciones.innerHTML = lista.map((e) => {
+      const esMio = e.id === mio?.id;
       const otros = e.miembros.filter((m) => m.uid !== uid).map((m) => m.nombre);
       const quienes = esMio ? ['Tú', ...otros] : otros;
-      return `<li><button type="button" class="opcion-equipo" style="${color(i)}" data-a="unirme" data-id="${esc(e.id)}"
+      return `<li><button type="button" class="opcion-equipo" style="${color(e.color)}" data-a="unirme" data-id="${esc(e.id)}"
           aria-pressed="${esMio}" ${ocupado ? 'disabled' : ''}>
         <span class="punto" aria-hidden="true"></span>
         <span class="texto"><b>${esc(e.nombre)}</b><small>${quienes.length ? esc(quienes.join(', ')) : 'Nadie todavía'}</small></span>
@@ -96,6 +114,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
 
   app.querySelector('form').addEventListener('submit', (ev) => {
     ev.preventDefault();
+    if (formulario.classList.contains('lleno')) return;
     const nombre = campo.value.trim();
     if (!nombre) {
       campo.errorText = 'Escribe un nombre para el equipo.';

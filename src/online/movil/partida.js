@@ -3,7 +3,7 @@
 // cada momento lo decide jugada.js; aquí solo se pinta y se envía.
 import * as R from '../../juego-anio/reglas.js';
 import { esc, url, crearAviso, enfocar } from '../../ui/html.js';
-import { color, decada, htmlFichas, htmlLinea, nombreHueco } from '../../ui/linea.js';
+import { color, decada, htmlFichas, htmlLinea, huecoTocable, nombreHueco } from '../../ui/linea.js';
 import { htmlGanador, htmlLineaRetos, htmlRanking, veredicto } from '../../ui/anio.js';
 import { enviarAccion, escucharSala } from '../repo.js';
 import { esMando } from '../sala.js';
@@ -11,10 +11,6 @@ import { crearCandado, datosJugada, queHago } from './jugada.js';
 import { accionesMando, equipoJugadoPor, htmlPanelMando } from './mando.js';
 
 const huecoQuieto = () => '<span class="hueco quieto" aria-hidden="true"></span>';
-
-// Hueco que se puede tocar, del color de mi equipo; el elegido se ensancha con un "?".
-const huecoTocable = (linea, mio, elegido) => (i) => `<button class="hueco ${i === elegido ? 'elegido' : ''}" style="${color(mio)}"
-  data-a="hueco" data-v="${i}" aria-pressed="${i === elegido}" aria-label="${nombreHueco(linea, i)}">${i === elegido ? '?' : '+'}</button>`;
 
 const desactivado = (si) => (si ? 'disabled' : '');
 
@@ -59,7 +55,8 @@ function htmlRetar(p, q, { elegido, enviando }) {
     </div>`;
 }
 
-// Sin equipo en la partida. Task 13 (entrar con la partida empezada) pondrá aquí cómo unirse.
+// Sin equipo en la partida. Quien no tiene equipo, o lo tiene rechazado, elige otro en la vista de la sala de
+// espera (vistaJugador); aquí llegan el mando, que la lleva aunque no juegue, y el equipo que aún no ha entrado.
 function notaSinEquipo(q) {
   if (q.rechazado) return 'Tu equipo no cabe en esta partida: no quedan canciones para uno más. Podréis jugar la siguiente.';
   if (q.conEquipo) return 'Tu equipo entrará en la partida en cuanto la pantalla lo sume.';

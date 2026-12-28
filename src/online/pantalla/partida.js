@@ -1,13 +1,17 @@
 // Pantalla de sala, partida del juego del año: lo que mira todo el grupo (tele, portátil o la pestaña
 // compartida en Discord con audio). Suena la canción, se ve la línea del equipo en turno con su hueco y
-// los retos, y la revelación. Los equipos juegan desde el móvil; aquí solo están los botones del mando.
+// los retos, y la revelación. Los equipos juegan desde el móvil; aquí solo están los botones del mando y,
+// si el equipo en turno no tiene a nadie conectado, pasar su turno o jugar por él tocando aquí los huecos.
 import * as R from '../../juego-anio/reglas.js';
 import { esc, crearAviso, enfocar } from '../../ui/html.js';
-import { color, htmlLinea, htmlMarcador } from '../../ui/linea.js';
+import { color, htmlLinea, htmlMarcador, huecoTocable, nombreHueco } from '../../ui/linea.js';
 import { crearReproductor, htmlDisco, htmlEscucha, pintarDisco } from '../../ui/reproductor.js';
 import {
   cancionQueSuena, htmlGanador, htmlLineaRetos, htmlRanking, htmlRevelada, puedenRetar,
 } from '../../ui/anio.js';
+import { escucharSala } from '../repo.js';
+import { equiposDesdeSala } from '../sala.js';
+import { datosJugada, queHago } from '../movil/jugada.js';
 
 const NO_REVANCHA = {
   'sin-canciones': 'No hay bastantes canciones con las opciones de esta sala.',
@@ -16,12 +20,47 @@ const NO_REVANCHA = {
 
 // Los huecos de la pantalla no se tocan: el hueco lo elige el equipo en su móvil.
 const huecoQuieto = () => '<span class="hueco quieto" aria-hidden="true"></span>';
+const desactivado = (si) => (si ? 'disabled' : '');
 
-function htmlColocar(g) {
+// El equipo en turno tiene que elegir el hueco y no tiene a nadie conectado (sala: la de escucharSala; sin
+// ella todavía, no se avisa). En retos y revelada no tiene que hacer nada: la partida sigue sin él.
+export function nadieConectado(g, sala) {
+  if (!sala || g.fase !== 'colocar') return false;
+  const { id } = R.activo(g);
+  return !equiposDesdeSala(sala.equipos, sala.jugadores).some((e) => e.id === id && e.conectados > 0);
+}
+
+// La pantalla juega por el equipo en turno: los huecos se tocan aquí, como en su móvil.
+function htmlJugarPor(g, elegido) {
   const e = R.activo(g);
-  return `${htmlEscucha(g.turno, `Turno de ${esc(e.nombre)}`, 'Elegid en el móvil dónde va esta canción.')}
+  const q = queHago(g, e.id);
+  const boton = elegido == null ? 'Elegid un hueco' : `Colocar: ${nombreHueco(e.linea, elegido).toLowerCase()}`;
+  return `${htmlEscucha(g.turno, `Juegas por ${esc(e.nombre)}`, 'Toca aquí el hueco donde va esta canción.')}
+    ${htmlLinea(e.linea, huecoTocable(e.linea, g.turno, elegido))}
+    <div class="acciones">
+      <md-filled-button data-a="confirmar" ${desactivado(elegido == null)}>${boton}</md-filled-button>
+      <md-filled-tonal-button data-a="saltar" ${desactivado(!q.saltar)}>Otra canción (1 ficha)</md-filled-tonal-button>
+      <md-outlined-button data-a="comprar" ${desactivado(!q.comprar)}>Comprar carta (${R.PRECIO_CARTA} fichas)</md-outlined-button>
+      <md-text-button data-a="dejar">Dejar de jugar por ${esc(e.nombre)}</md-text-button>
+      <md-text-button data-a="pasar">Pasar el turno</md-text-button>
+    </div>`;
+}
+
+function htmlColocar(g, { ausente, jugandoPor, elegido }) {
+  if (jugandoPor) return htmlJugarPor(g, elegido);
+  const e = R.activo(g);
+  const nombre = esc(e.nombre);
+  const nota = ausente ? 'Su móvil no está conectado.' : 'Elegid en el móvil dónde va esta canción.';
+  return `${htmlEscucha(g.turno, `Turno de ${nombre}`, nota)}
     ${htmlLinea(e.linea, huecoQuieto)}
-    <div class="acciones"><md-text-button data-a="pasar">Pasar el turno</md-text-button></div>`;
+    ${ausente ? `<div class="panel aviso-ausente" role="status">
+        <p class="title-large">Nadie de ${nombre} está conectado</p>
+        <p class="nota">Podéis pasar su turno o jugar por ellos tocando los huecos en esta pantalla.</p>
+        <div class="acciones">
+          <md-filled-button data-a="pasar">Pasar turno</md-filled-button>
+          <md-outlined-button data-a="jugar-por">Jugar por ${nombre}</md-outlined-button>
+        </div>
+      </div>` : '<div class="acciones"><md-text-button data-a="pasar">Pasar el turno</md-text-button></div>'}`;
 }
 
 function htmlRetos(g) {
@@ -46,10 +85,15 @@ function htmlFinal(g, ocupado) {
     ${htmlRanking(g)}</div>`;
 }
 
-// Qué se pinta en cada fase.
-export function htmlPartida(g, { codigo = '', ocupado = null } = {}) {
+// Qué se pinta en cada fase. ausente: el equipo en turno no tiene a nadie conectado (nadieConectado);
+// jugandoPor: la pantalla juega por él, con el hueco elegido (o null).
+export function htmlPartida(g, { codigo = '', ocupado = null, ausente = false, jugandoPor = false, elegido = null } = {}) {
   if (g.fase === 'final') return htmlFinal(g, ocupado);
-  const cuerpo = { colocar: htmlColocar, retos: htmlRetos, revelada: (x) => htmlRevelada(x, htmlDisco(x.turno)) }[g.fase](g);
+  const cuerpo = {
+    colocar: (x) => htmlColocar(x, { ausente, jugandoPor, elegido }),
+    retos: htmlRetos,
+    revelada: (x) => htmlRevelada(x, htmlDisco(x.turno)),
+  }[g.fase](g);
   return `${htmlMarcador(g)}
     ${cuerpo}
     <div class="barra"><span>Ronda ${g.ronda}</span>${codigo ? `<span>Sala <b class="codigo">${esc(codigo)}</b></span>` : ''}</div>`;
@@ -68,6 +112,11 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
   let ocupado = null; // 'revancha' | 'espera' mientras el anfitrión lo hace
   let sonando = null;
   let montada = true;
+  let sala = null; // para saber quién está conectado
+  let ausente = false;
+  let por = null; // { id, turno }: la pantalla juega por ese equipo durante ese turno
+  let elegido = null; // el hueco que ha tocado la pantalla jugando por él
+  let visto = '';
 
   const pintarAudio = () => pintarDisco(app, musica.audio);
   musica.alCambiar(pintarAudio);
@@ -84,9 +133,15 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
   function pintar(nueva = anfitrion.g()) {
     if (!montada || !nueva) return;
     g = nueva;
+    ausente = nadieConectado(g, sala);
+    // Jugar por un equipo dura su turno y mientras siga sin nadie: si vuelve alguien, juega desde su móvil.
+    if (por && (!ausente || por.turno !== R.numeroTurno(g) || por.id !== R.activo(g).id)) por = null;
+    const ahora = `${g.fase}|${R.numeroTurno(g)}|${g.carta?.id}`;
+    if (ahora !== visto || !por) elegido = null;
+    visto = ahora;
     // Al repintar se pierde el foco: se devuelve al mismo control para quien usa teclado.
     const antes = app.contains(document.activeElement) ? document.activeElement.closest('[data-a]')?.dataset : null;
-    app.innerHTML = htmlPartida(g, { codigo, ocupado });
+    app.innerHTML = htmlPartida(g, { codigo, ocupado, ausente, jugandoPor: !!por, elegido });
     if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v));
     ajustarAudio();
     pintarAudio();
@@ -107,8 +162,26 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
     }
   }
 
+  // Jugando por el equipo en turno: lo mismo que su móvil, con comoEquipo (la pantalla es mando).
+  const jugarPor = (tipo) => por && anfitrion.accionLocal(tipo, datosJugada(tipo, g, { pos: elegido, jugandoPor: por.id }));
+
   const acciones = {
     audio: () => musica.alternar(),
+    'jugar-por': () => {
+      por = { id: R.activo(g).id, turno: R.numeroTurno(g) };
+      pintar();
+    },
+    dejar: () => {
+      por = null;
+      pintar();
+    },
+    hueco: (d) => {
+      elegido = Number(d.v);
+      pintar();
+    },
+    confirmar: () => elegido != null && jugarPor('confirmar'),
+    saltar: () => jugarPor('saltar'),
+    comprar: () => jugarPor('comprar'),
     // R13: con el turno que se ve, como el mando.
     pasar: () => anfitrion.accionLocal('pasarTurno', { turno: R.numeroTurno(g) }),
     revelar: () => anfitrion.accionLocal('revelar'),
@@ -127,11 +200,18 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
     acciones[b.dataset.a](b.dataset);
   });
 
+  // Los cambios de conexión no cambian la partida: solo se repinta si cambia el aviso.
+  const soltarSala = escucharSala(codigo, (nueva) => {
+    sala = nueva;
+    if (montada && g && nadieConectado(g, sala) !== ausente) pintar();
+  });
+
   return {
     pintar,
     avisar,
     desmontar() {
       montada = false;
+      soltarSala();
       musica.parar();
     },
   };

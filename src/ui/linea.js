@@ -24,6 +24,10 @@ export function nombreHueco(linea, i) {
   return `Entre ${linea[i - 1].year} y ${linea[i].year}`;
 }
 
+// Hueco que se puede tocar, del color del equipo que juega (su índice); el elegido se ensancha con un "?".
+export const huecoTocable = (linea, equipo, elegido) => (i) => `<button class="hueco ${i === elegido ? 'elegido' : ''}" style="${color(equipo)}"
+  data-a="hueco" data-v="${i}" aria-pressed="${i === elegido}" aria-label="${nombreHueco(linea, i)}">${i === elegido ? '?' : '+'}</button>`;
+
 // hueco(i) devuelve el HTML del hueco i; sin ella solo se ven las cartas.
 export function htmlLinea(linea, hueco, nueva) {
   const items = [];

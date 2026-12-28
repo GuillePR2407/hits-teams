@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import * as R from '../src/juego-anio/reglas.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
 import { cancionQueSuena, duenoCarta, ocupanteHueco, ordenFinal, puedenRetar, veredicto } from '../src/ui/anio.js';
-import { htmlPartida } from '../src/online/pantalla/partida.js';
+import { htmlPartida, nadieConectado } from '../src/online/pantalla/partida.js';
 import { esc } from '../src/ui/html.js';
 
 const sinAzar = () => 0.5;
@@ -128,3 +128,48 @@ describe('pantalla de sala: qué se pinta en cada fase', () => {
   });
 });
 
+
+describe('pantalla de sala: un equipo sin nadie conectado', () => {
+  const botones = (html) => [...html.matchAll(/data-a="([^"]+)"(?: data-v="(\d)")?/g)].map(([, a, v]) => (v ? `${a}:${v}` : a));
+  const sala = (conectado) => ({
+    equipos: { e0: { nombre: 'Azules' }, e1: { nombre: 'Rojos' } },
+    jugadores: { u0: { nombre: 'Ana', equipo: 'e0', conectado }, u1: { nombre: 'Leo', equipo: 'e1', conectado: true } },
+  });
+
+  test('nadieConectado: el equipo en turno, mientras coloca', () => {
+    const g = partida();
+    expect(nadieConectado(g, sala(false))).toBe(true);
+    expect(nadieConectado(g, sala(true))).toBe(false);
+    // Sin datos de la sala todavía, no se avisa.
+    expect(nadieConectado(g, null)).toBe(false);
+    // Un equipo que ya no está en la sala tampoco tiene a nadie.
+    expect(nadieConectado(g, { equipos: {}, jugadores: {} })).toBe(true);
+    g.turno = 1;
+    expect(nadieConectado(g, sala(false))).toBe(false);
+    // En retos y revelada el equipo en turno no tiene que hacer nada.
+    g.turno = 0;
+    R.confirmar(g, 0);
+    expect(nadieConectado(g, sala(false))).toBe(false);
+  });
+
+  test('el aviso: pasar el turno o jugar por ellos', () => {
+    const html = htmlPartida(partida(), { ausente: true });
+    expect(html).toContain('Nadie de Azules está conectado');
+    expect(botones(html)).toEqual(['audio', 'pasar', 'jugar-por']);
+    expect(html).toContain('Jugar por Azules');
+    expect(html).toContain('Pasar turno');
+  });
+
+  test('jugando por ellos, los huecos se tocan en la pantalla', () => {
+    const g = partida();
+    const html = htmlPartida(g, { ausente: true, jugandoPor: true });
+    expect(html).toContain('Juegas por Azules');
+    expect(botones(html)).toEqual(['audio', 'hueco:0', 'hueco:1', 'confirmar', 'saltar', 'comprar', 'dejar', 'pasar']);
+    expect(html).toMatch(/data-a="confirmar"[^>]*disabled/);
+    expect(htmlPartida(g, { ausente: true, jugandoPor: true, elegido: 1 })).toMatch(/data-a="confirmar"(?![^>]*disabled)/);
+    // Con 2 fichas se puede saltar, pero no comprar (3).
+    expect(html).not.toMatch(/data-a="saltar"[^>]*disabled/);
+    expect(html).toMatch(/data-a="comprar"[^>]*disabled/);
+    expect(html).not.toContain(esc(g.carta.title));
+  });
+});
