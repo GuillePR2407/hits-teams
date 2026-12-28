@@ -38,3 +38,47 @@ test('sugerir', () => {
   expect(sugerir('k', l)).toEqual([]);
   expect(sugerir('ka', [...l, 'Kaiji'])).toEqual(['Jujutsu Kaisen', 'Kaiji', 'Akame ga Kill']);
 });
+test('variantes: sin feat. ni ft.', () => {
+  expect(variantes('database feat. TAKUMA (10 Feet)')).toContain('database');
+  expect(variantes('Departure ft. Ono')).toContain('Departure');
+  expect(acierta('database', ['database feat. TAKUMA (10 Feet)'])).toBe(true);
+});
+test('variantes: sin lo que va entre virgulillas', () => {
+  expect(variantes('Target ~Akai Shougeki~')).toContain('Target');
+  expect(variantes('Target 〜Akai Shougeki〜')).toContain('Target');
+});
+test('variantes: sin el subtítulo final entre guiones', () => {
+  expect(variantes('Rinbu - revolution')).toContain('Rinbu');
+  expect(variantes('DARKER THAN BLACK -Black Contractor-')).toContain('DARKER THAN BLACK');
+  expect(variantes('K-On!')).toEqual(['K-On!']);
+});
+test('variantes: el título principal antes de ":"', () => {
+  expect(variantes('Code Geass: Hangyaku no Lelouch')).toContain('Code Geass');
+  expect(variantes('Re:Zero')).toEqual(['Re:Zero']);
+});
+test('variantes: "part" solo como palabra entera', () => {
+  expect(variantes('Counterpart 2')).not.toContain('Counter');
+  expect(variantes('Lupin Part 5')).toContain('Lupin');
+});
+test('"ou" y "oo" seguidas de "l" no se acortan', () => {
+  expect(normalizar('Ghoul Soul School')).toBe('ghoul soul school');
+  expect(normalizar('Shoujo')).toBe('shojo');
+});
+test('acierta junto y con una falta', () => {
+  expect(acierta('onepunchmen', ['One Punch Man'])).toBe(true);
+  expect(acierta('onepanchmen xx', ['One Punch Man'])).toBe(false);
+});
+test('el orden de las palabras da igual solo con sinOrden (artistas)', () => {
+  expect(acierta('Takahashi Yoko', ['Yoko Takahashi'], { sinOrden: true })).toBe(true);
+  expect(acierta('Takahasi Youko', ['Yoko Takahashi'], { sinOrden: true })).toBe(true);
+  expect(acierta('Takahashi Yoko', ['Yoko Takahashi'])).toBe(false);
+  expect(acierta('Aimer', ['LiSA'], { sinOrden: true })).toBe(false);
+});
+test('las cifras tienen que coincidir', () => {
+  expect(acierta('Persona 4', ['Persona 5'])).toBe(false);
+  expect(acierta('Steins Gate 0', ['Steins Gate 8'])).toBe(false);
+  expect(acierta('City Hunter', ['City Hunter 3'])).toBe(true);
+  expect(acierta('Mob Psycho 100', ['Mob Psycho 100 II'])).toBe(true);
+  expect(acierta('mobpsycho100', ['Mob Psycho 100'])).toBe(true);
+  expect(acierta('227', ['22/7'])).toBe(true);
+});

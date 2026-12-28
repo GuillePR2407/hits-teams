@@ -13,13 +13,21 @@ export function normalizar(s) {
 }
 
 const PARENTESIS = /\s*(\([^)]*\)|\[[^\]]*\]|（[^）]*）)/g;
-const TEMPORADA = [/\s*[:-]?\s*(season|part|cour)\s*\d+$/i, /\s+\d+(st|nd|rd|th)\s+season$/i, /\s+(ii|iii|iv|2|3|4)$/i];
-const sinTemporada = (s) => TEMPORADA.reduce((t, sufijo) => t.replace(sufijo, ''), s);
+// Colaboraciones ("feat. X"), "~…~" y el subtítulo final (" - …" o " -…-").
+const ADORNOS = [/\s+(feat|ft)\..*$/i, /\s*[~〜～][^~〜～]*[~〜～]/g, /\s+-[^-]+-$/, /\s+[-–—]\s+.*$/];
+const TEMPORADA = [/\s*[:-]?\s*\b(season|part|cour)\s*\d+$/i, /\s+\d+(st|nd|rd|th)\s+season$/i, /\s+(ii|iii|iv|2|3|4)$/i];
+// Lo que sigue a ":" y un espacio ("Re:Zero" se queda entero).
+const SUBTITULO = /\s*[:：]\s.*$/;
+const quitar = (s, patrones) => patrones.reduce((t, patron) => t.replace(patron, ''), s).trim();
 
-// El nombre tal cual, sin lo que va entre paréntesis o corchetes y sin el sufijo de temporada.
+// El nombre tal cual y sus formas cortas: sin paréntesis o corchetes, sin adornos, sin temporada
+// y solo con el título principal.
 export function variantes(nombre) {
-  const corto = nombre.replace(PARENTESIS, '').trim();
-  return [...new Set([nombre, corto, sinTemporada(corto)])].filter(Boolean);
+  const corto = quitar(nombre, [PARENTESIS]);
+  const limpio = quitar(corto, ADORNOS);
+  const formas = [nombre, corto, limpio, quitar(corto, TEMPORADA), quitar(limpio, TEMPORADA)];
+  formas.push(quitar(quitar(limpio, [SUBTITULO]), TEMPORADA));
+  return [...new Set(formas)].filter(Boolean);
 }
 
 // Levenshtein con dos filas.
@@ -44,13 +52,24 @@ export function tolerancia(longitud) {
 }
 
 const junto = (s) => s.replace(/ /g, '');
+const cifras = (s) => s.replace(/\D/g, '');
+const ordenado = (s) => s.split(' ').sort().join(' ');
 
-// Basta con acertar uno de los candidatos.
-export function acierta(respuesta, candidatos) {
+// r y c ya normalizados: las cifras, si las hay en los dos, iguales; las faltas, con o sin espacios.
+function parecidos(r, c) {
+  if (cifras(r) && cifras(c) && cifras(r) !== cifras(c)) return false;
+  const margen = tolerancia(c.length);
+  return distancia(r, c) <= margen || distancia(junto(r), junto(c)) <= margen;
+}
+
+// Basta con acertar uno de los candidatos. Canción: acierta(x, [cancion]). Anime:
+// acierta(x, [anime, ingles, ...sinonimos].filter(Boolean)). Artista: acierta(x, artistas, { sinOrden: true }),
+// porque nombre y apellido valen en cualquier orden.
+export function acierta(respuesta, candidatos, { sinOrden = false } = {}) {
   const r = normalizar(respuesta);
   if (!r) return false;
   return candidatos.flatMap(variantes).map(normalizar).some(
-    (c) => c !== '' && (distancia(r, c) <= tolerancia(c.length) || junto(r) === junto(c)),
+    (c) => c !== '' && (parecidos(r, c) || (sinOrden && parecidos(ordenado(r), ordenado(c)))),
   );
 }
 
