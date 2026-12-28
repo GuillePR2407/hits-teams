@@ -28,18 +28,33 @@ Las 14 tareas (#1–#13) están hechas, revisadas y con la revisión final aprob
 
 Pruebas al cierre: `npm test` 176 ✅ · `npm run test:db` 49 ✅ (emulador) · `npm run build` ✅.
 
-**Despliegue:** las reglas de Firebase de esta rama añaden `datos.carta` (R12) y `datos.turno` (R13). Hay que desplegarlas **antes** de subir el código a main:
+**Despliegue (28-12):** las reglas con `datos.carta` y `datos.turno` están desplegadas en hits-teams, y la fase 1 está en main y en GitHub Pages. Para volver a desplegar las reglas:
 
 ```
 npx firebase deploy --only database --project hits-teams
 ```
 
-Si no se despliegan, "Otra canción" y "Pasar turno" desde el móvil fallan.
+## Siguiente: fase 2, Adivina el opening (#14–#18)
 
-## Siguiente
+- **Rama:** `fase-2-opening`, que sale de la fase 1. Aún no tiene commits propios.
+- **Registro:** `.superpowers/sdd/2026-12-27-fase-2-adivina-el-opening/progress.md`. No está en git.
+- **Revisión previa del plan:** `preflight.md`, en esa misma carpeta.
 
-1. **Fase 2, Adivina el opening:** 10 tareas, issues #14–#18. El plan ya está escrito.
-2. Fase 3, listas de YouTube (#19–#23). Su plan aún no está escrito.
+El plan se escribió antes de las tareas 8–14, y la revisión previa ha encontrado 36 desajustes con el código actual, 7 de ellos bloqueantes. Cada uno lleva una decisión propuesta. Los principales:
+- **Adaptador del juego:** hay que añadir `src/online/juegos/opening.js` y generalizar el adaptador, que hoy supone equipos. Hay que añadir participantes sin equipo, un reloj para el pulsador y la hora de cada acción.
+- **Reglas de Firebase:** tienen que admitir los datos nuevos (`cancion`, `artista`, `anime`, `respuesta`, `parte`, `valor`), con sus pruebas en el emulador, y volver a desplegarse.
+- **Crear sala:** `crearSala` hace `Number(opciones.meta)` y da NaN en una sala de opening.
+- **Móviles sin equipo:** `vistaJugador` los manda a la sala de espera, así que nunca llegarían al pulsador.
+- **Tests vacíos:** el plan tiene varios tests de ejemplo sin aserciones.
+
+Para retomar: *"sigue con la fase 2"*. Hay que aplicar las decisiones de `preflight.md` en el registro y después lanzar la tarea 1.
+
+**Bloqueo por decidir: AnimeThemes.** El 27-12 y el 28-12 su API respondió 503 con un desafío de Cloudflare. Una prueba desde el navegador, con origen github.io, falla además por CORS: falta `Access-Control-Allow-Origin`, seguramente porque la página del desafío no lo lleva. Sin la API no hay openings reales. Opciones:
+1. Esperar a que vuelva y probar de nuevo con `fetch` desde el navegador.
+2. Avanzar con un fixture escrito a mano y probar la partida real cuando vuelva.
+3. Buscar otra fuente, lo que cambia la decisión de usar solo AnimeThemes.
+
+Después viene la fase 3, listas de YouTube (#19–#23). Su plan aún no está escrito.
 
 ## Decisiones tomadas por el usuario
 
