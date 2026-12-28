@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   ALFABETO, CADUCIDAD_MS, MAX_JUGADORES, equiposDesdeSala, esMando, estadoDeSala,
-  equiposParaElegir, generarCodigo, nombreEquipoSugerido, nombreLibre, normalizarNombre, puedeEmpezar,
+  equiposParaElegir, generarCodigo, jugadoresDesdeSala, nombreEquipoSugerido, nombreLibre, normalizarNombre, puedeEmpezar,
   repartoEspera, rolEnSala, salaLlena, salasCaducadas, vistaJugador,
 } from '../src/online/sala.js';
 
@@ -113,6 +113,12 @@ describe('sala de espera', () => {
       { uid: 'u4', nombre: 'Sin', conectado: true },
     ]);
     expect(repartoEspera(null, null)).toEqual({ equipos: [], sinEquipo: [] });
+  });
+
+  test('jugadoresDesdeSala: por nombre, con su conexión', () => {
+    expect(jugadoresDesdeSala({ b: { nombre: 'Zoe', conectado: false }, a: { nombre: 'Ana', conectado: true }, c: { nombre: 'Leo' } }))
+      .toEqual([{ uid: 'a', nombre: 'Ana', conectado: true }, { uid: 'c', nombre: 'Leo', conectado: false }, { uid: 'b', nombre: 'Zoe', conectado: false }]);
+    expect(jugadoresDesdeSala(null)).toEqual([]);
   });
 
   test('puedeEmpezar: hacen falta dos equipos con jugadores', () => {

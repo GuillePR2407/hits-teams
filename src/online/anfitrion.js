@@ -2,18 +2,29 @@
 // acciones; aquí se aplican una a una en orden, se borran y se publica el resultado. La partida
 // completa se guarda en privado para seguir donde estaba si se recarga la pantalla.
 //
-// El juego concreto (reglas, canciones, qué se publica) lo pone un adaptador de juegos/, según meta.juego.
+// El juego concreto (quién participa, reglas, canciones, qué se publica, qué pasa con el tiempo) lo pone un
+// adaptador de juegos/, según meta.juego. Un participante es { id, nombre }: un equipo o un jugador.
 //
 // Varias pestañas: cada bucle firma lo que guarda con su `sesion`. Guardar es una transacción que solo
 // escribe si la partida sigue siendo de este bucle, y reclamarla (al recargar o al "Usar esta pestaña")
 // es otra que se queda con lo que haya en el servidor en ese momento. Así ninguna pestaña pisa lo que
 // otra ya ha guardado, y una acción solo se borra cuando lo que la aplica está guardado.
 import { JUEGOS } from './juegos/index.js';
-import { equiposDesdeSala, esMando } from './sala.js';
+import { esMando } from './sala.js';
 
 const LISTA = { ok: true };
 const no = (motivo) => ({ ok: false, motivo });
 const REINTENTAR_MS = 2000;
+const RELOJ_MS = 100;
+// unref (solo en Node): un bucle que no se para no deja vivo el proceso de las pruebas.
+const RELOJ = {
+  ahora: () => Date.now(),
+  cada: (ms, fn) => {
+    const t = setInterval(fn, ms);
+    t?.unref?.();
+    return () => clearInterval(t);
+  },
+};
 // Firebase aborta así una transacción enviada si se corta la conexión: puede haberse guardado o no.
 const esCorte = (error) => error?.message === 'disconnect';
 
@@ -21,9 +32,10 @@ const esCorte = (error) => error?.message === 'disconnect';
 // alFallar(error, que): una escritura o una acción ha fallado; con que 'empezar', error.motivo dice por qué no
 // ha empezado (si no, es un error). alOtraPestana(): otra pestaña lleva la sala. alEmpezando(si): empieza o
 // deja de cargar la partida, la empiece la pantalla o un mando. reintentarMs: tras un corte, cuándo guardar otra vez.
+// reloj: { ahora(), cada(ms, fn) → soltar }, la hora y el paso del tiempo (uno falso en las pruebas).
 export async function arrancarAnfitrion(c, repo, {
   alCambiar = () => {}, alFallar = () => {}, alOtraPestana = () => {}, alEmpezando = () => {}, cargar, juegos = JUEGOS,
-  reintentarMs = REINTENTAR_MS,
+  reintentarMs = REINTENTAR_MS, reloj = RELOJ,
 } = {}) {
   const sesion = crypto.randomUUID();
   let g = null;
@@ -102,10 +114,6 @@ export async function arrancarAnfitrion(c, repo, {
     const id = sala.jugadores?.[uid]?.equipo;
     return id && Object.hasOwn(sala.equipos ?? {}, id) ? id : null;
   };
-  // En el orden de la sala de espera (por nombre), así los colores no cambian al empezar.
-  const equiposConJugadores = () => equiposDesdeSala(sala.equipos, sala.jugadores)
-    .filter((e) => e.jugadores.length > 0)
-    .map(({ id, nombre }) => ({ id, nombre }));
 
   /* ---------- guardar ---------- */
   const publico = () => structuredClone({ ...juego().aPublico(g), rechazados: g.rechazados });
@@ -183,14 +191,16 @@ export async function arrancarAnfitrion(c, repo, {
   }
 
   /* ---------- lo que cambia la partida ---------- */
-  // Equipos que aparecen con la partida empezada: van al final. Si no caben, van a `rechazados`
-  // (es público) para que sus jugadores sepan por qué no entran. No se reintenta: no van a caber luego.
+  // Participantes que ya no están en la sala: el juego los saca, si sabe (quitarSalidos). Los que aparecen
+  // con la partida empezada van al final. Si no caben, van a `rechazados` (es público) para que sepan por
+  // qué no entran. No se reintenta: no van a caber luego.
   function sumarLlegados() {
     if (!g || juego().terminada(g)) return false;
-    let cambio = false;
-    for (const equipo of equiposConJugadores()) {
-      if (juego().tieneEquipo(g, equipo.id) || g.rechazados.includes(equipo.id)) continue;
-      if (juego().sumarEquipo(g, equipo) !== true) g.rechazados.push(equipo.id);
+    const lista = juego().participantes(sala);
+    let cambio = juego().quitarSalidos?.(g, lista.map((p) => p.id)) === true;
+    for (const p of lista) {
+      if (juego().tiene(g, p.id) || g.rechazados.includes(p.id)) continue;
+      if (juego().sumar(g, p) !== true) g.rechazados.push(p.id);
       cambio = true;
     }
     return cambio;
@@ -203,7 +213,7 @@ export async function arrancarAnfitrion(c, repo, {
   }
 
   // Devuelve si la partida ha cambiado.
-  function aplicar({ uid, tipo, datos }, local = false) {
+  function aplicar({ uid, tipo, datos, hora }, local = false) {
     if (!local && !sala.jugadores?.[uid]) return false;
     const mando = local || esMando(sala.meta, uid);
     const d = datos ?? {};
@@ -216,7 +226,7 @@ export async function arrancarAnfitrion(c, repo, {
       return false;
     }
     if (!g) return false;
-    return juego().procesar(g, { uid, tipo, datos: d }, { equipoDe, esMando: mando }).ok;
+    return juego().procesar(g, { uid, tipo, datos: d, hora }, { equipoDe, esMando: mando, ahora: reloj.ahora() }).ok;
   }
 
   // Una acción que falla se descarta, y el resto del lote sigue.
@@ -296,6 +306,21 @@ export async function arrancarAnfitrion(c, repo, {
     }
   }
 
+  // El reloj: el juego que lo necesita (alPasarTiempo) cambia g al pasar el tiempo, y se guarda por el
+  // mismo camino que una acción. No mientras se reclama ni dentro de una vuelta de tick().
+  function pasarTiempo() {
+    if (!g || parado || reclamando || ocupado || !juego()?.alPasarTiempo) return;
+    try {
+      if (juego().alPasarTiempo(g, reloj.ahora()) !== true) return;
+    } catch (error) {
+      fallo('reloj')(error);
+      return;
+    }
+    guardar();
+    ajustarEstado();
+    cambiado();
+  }
+
   /* ---------- empezar ---------- */
   // Otra pestaña (o esta antes de recargar) ya la empezó: se adopta esa partida en vez de barajar otra.
   // Si la sala parece empezada pero no hay partida guardada (se perdió al guardar), se crea una.
@@ -312,7 +337,7 @@ export async function arrancarAnfitrion(c, repo, {
     if (!elegido) return no('juego-desconocido');
     if (yaEnMarcha() && (await adoptarDeFuera())) return LISTA;
     if (parado) return no('ya-empezada');
-    const creada = await elegido.crear(equiposConJugadores, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
+    const creada = await elegido.crear(() => elegido.participantes(sala), sala.meta.opciones ?? {}, cargar ? { cargar } : {});
     if (parado) return no('ya-empezada');
     if (g) return LISTA;
     if (yaEnMarcha() && (await adoptarDeFuera())) return LISTA;
@@ -356,13 +381,13 @@ export async function arrancarAnfitrion(c, repo, {
   }
 
   /* ---------- después de la partida ---------- */
-  // Revancha: otra partida, barajada de nuevo, con los equipos de la que ha terminado (en su orden, así
+  // Revancha: otra partida, barajada de nuevo, con los participantes de la que ha terminado (en su orden, así
   // conservan el color). Los que lleguen después entran como en cualquier partida.
   // Hasta que la nueva no está guardada (sigue siendo de este bucle), ni se cambia la sala ni se pinta.
   async function nuevaPartida() {
     const vieja = g;
-    const equipos = juego().equiposDe(vieja);
-    const creada = await juego().crear(() => equipos, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
+    const lista = juego().participantesDe(vieja);
+    const creada = await juego().crear(() => lista, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
     if (parado) return no('parada');
     if (g !== vieja) return no('otra-partida');
     if (creada.error) return no(creada.error);
@@ -437,6 +462,7 @@ export async function arrancarAnfitrion(c, repo, {
       if (parado || reclamando || !guardado || guardado.sesion === sesion) return;
       if (duenio || !g) ceder();
     }),
+    reloj.cada(RELOJ_MS, pasarTiempo),
   ];
   if (parado) parar();
 

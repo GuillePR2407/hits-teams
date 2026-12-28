@@ -50,17 +50,19 @@ export function equiposDesdeSala(equipos, jugadores) {
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
 }
 
+// Los jugadores de la sala por nombre, cada uno con su conexión.
+export const jugadoresDesdeSala = (jugadores) => Object.entries(jugadores ?? {})
+  .map(([uid, j]) => ({ uid, nombre: j.nombre, conectado: !!j.conectado }))
+  .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+
 // Sala de espera. Cada equipo de equiposDesdeSala lleva además sus miembros con la conexión de cada uno;
 // quien no tiene equipo, o apunta a uno que no existe, va en sinEquipo.
 export function repartoEspera(equipos, jugadores) {
-  const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true });
-  const todos = Object.entries(jugadores ?? {})
-    .map(([uid, j]) => ({ uid, nombre: j.nombre, conectado: !!j.conectado, equipo: j.equipo }))
-    .sort(porNombre);
-  const sinCampo = ({ equipo: _, ...m }) => m;
+  const todos = jugadoresDesdeSala(jugadores);
+  const equipoDe = (j) => jugadores[j.uid].equipo;
   const lista = equiposDesdeSala(equipos, jugadores)
-    .map((e) => ({ ...e, miembros: todos.filter((j) => j.equipo === e.id).map(sinCampo) }));
-  return { equipos: lista, sinEquipo: todos.filter((j) => !Object.hasOwn(equipos ?? {}, j.equipo ?? '')).map(sinCampo) };
+    .map((e) => ({ ...e, miembros: todos.filter((j) => equipoDe(j) === e.id) }));
+  return { equipos: lista, sinEquipo: todos.filter((j) => !Object.hasOwn(equipos ?? {}, equipoDe(j) ?? '')) };
 }
 
 export const puedeEmpezar = (equipos) => equipos.filter((e) => e.jugadores.length > 0).length >= 2;
