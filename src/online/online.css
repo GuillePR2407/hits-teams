@@ -242,6 +242,18 @@
 .panel-mando .cuerpo-mando > :is(p, h3) { margin: 0; }
 .panel-mando .cuerpo-mando > h3 { margin-top: 8px; color: var(--md-sys-color-on-surface-variant); }
 .botones-mando { display: grid; gap: 10px; }
+/* Opening, hablada: lo acertado, que se marca y desmarca antes de "Confirmar". Botones nativos con
+   aria-pressed (los de Material no lo pasan a su botón interno). */
+.marcas-mando { display: flex; flex-wrap: wrap; gap: 8px; }
+.marca-mando {
+  flex: 1 1 auto; min-height: var(--toque); padding: 0 16px; border-radius: var(--md-sys-shape-corner-small);
+  border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--md-sys-color-on-surface);
+  font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.marca-mando[aria-pressed="true"] {
+  border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+}
+.marca-mando:focus-visible { outline: 3px solid var(--md-sys-color-tertiary); outline-offset: 2px; }
 .jugadores-mando { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .jugadores-mando li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .jugadores-mando span { overflow-wrap: anywhere; }

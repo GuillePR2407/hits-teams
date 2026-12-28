@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { htmlOpeningMovil, queHagoOpening } from '../src/online/movil/opening-estado.js';
+import { descartaToque } from '../src/online/movil/opening.js';
 
 const p = ({ fase, ventana = null, bloqueados = [], turno = null, solucionVisible = false, actual = { id: 1, audio: 'a' } }) => ({
   juego: 'opening', modo: 'hablada', numero: 1, total: 5, fase, actual,
@@ -30,4 +31,20 @@ test('el pulsador lleva la carta y se desactiva enviando', () => {
   const s = p({ fase: 'sonando' });
   expect(htmlOpeningMovil(s, queHagoOpening(s, 'u1'))).toMatch(/data-a="pulsar"(?![^>]*disabled)/);
   expect(htmlOpeningMovil(s, queHagoOpening(s, 'u1'), { enviando: true })).toMatch(/data-a="pulsar"[^>]*disabled/);
+});
+test('toque recién pintado: el mando nunca; el pulsador solo si antes no se veía el pulsador', () => {
+  // Recién pintado (a los 100 ms) y ya mirado (a los 1000 ms).
+  for (const a of ['m-ver', 'm-puntuar', 'm-saltar', 'm-siguiente-op', 'm-revelar']) {
+    expect(descartaToque(a, 'revelada', 0, 100)).toBe(true);
+    expect(descartaToque(a, 'revelada', 0, 1000)).toBe(false);
+  }
+  // "Siguiente" en el mando y el segundo toque cae en el pulsador de la canción nueva (o tras un rebote).
+  expect(descartaToque('pulsar', 'revelada', 0, 100)).toBe(true);
+  expect(descartaToque('pulsar', 'turno-de-otro', 0, 100)).toBe(true);
+  expect(descartaToque('pulsar', 'revelada', 0, 1000)).toBe(false);
+  // Ha pulsado otro y se sigue viendo el pulsador: es una carrera, no se descarta.
+  expect(descartaToque('pulsar', 'pulsar', 0, 100)).toBe(false);
+  // Ni expulsar ni las marcas, que no cambian la partida.
+  expect(descartaToque('m-expulsar', 'revelada', 0, 100)).toBe(false);
+  expect(descartaToque('m-marca', 'revelada', 0, 100)).toBe(false);
 });

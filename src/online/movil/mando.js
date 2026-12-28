@@ -5,7 +5,7 @@ import * as R from '../../juego-anio/reglas.js';
 import { esc } from '../../ui/html.js';
 import { enviarAccion } from '../repo.js';
 import { equiposDesdeSala, puedeEmpezar } from '../sala.js';
-import { htmlCuerpoMandoOpening } from './mando-opening.js';
+import { accionesMandoOpening, htmlCuerpoMandoOpening } from './mando-opening.js';
 
 const desactivado = (si) => (si ? 'disabled' : '');
 
@@ -57,14 +57,14 @@ function htmlJugadores(sala, uid) {
 // p: el publico (o null); sala: la de escucharSala. Opciones: uid (no se expulsa a sí mismo), equipo (el
 // suyo, no se ofrece jugar por él), jugandoPor (id del equipo por el que juega ahora, o null), abierto (el
 // panel desplegado), enviando (candado cerrado: no se manda otra acción de partida) y jugarPor (false en la
-// vista de elegir equipo, donde no se juega).
+// vista de elegir equipo, donde no se juega). En el opening, marcas: las partes marcadas en el móvil.
 export function htmlPanelMando(p, sala, {
-  uid = null, equipo = null, jugandoPor = null, abierto = true, enviando = false, jugarPor = true,
+  uid = null, equipo = null, jugandoPor = null, abierto = true, enviando = false, jugarPor = true, marcas = [],
 } = {}) {
   let cuerpo;
   // El opening no tiene equipos: ni "Pasar el turno" ni "Jugar por".
   if (sala.meta?.juego === 'opening') {
-    cuerpo = htmlCuerpoMandoOpening(p, sala, { enviando });
+    cuerpo = htmlCuerpoMandoOpening(p, sala, { enviando, marcas });
   } else if (!p) {
     cuerpo = (sala.meta?.estado ?? 'espera') === 'espera' ? htmlEspera(sala, enviando) : '<p class="nota">Preparando la partida…</p>';
   } else if (p.fase === 'final') {
@@ -91,6 +91,7 @@ export function accionesMando(c, enviar = (tipo, datos) => enviarAccion(c, tipo,
     // R13: con el turno que se ve; si ya ha pasado, el anfitrión no pasa otro.
     'm-pasar': (_, p) => enviar('pasarTurno', { turno: R.numeroTurno(p) }),
     'm-expulsar': (d) => enviar('expulsar', { uid: d.v }),
+    ...accionesMandoOpening(enviar),
   };
 }
 

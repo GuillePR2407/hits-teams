@@ -3,6 +3,9 @@ import * as R from '../src/juego-anio/reglas.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
 import { aPublico } from '../src/online/partida-anio.js';
 import { accionesMando, equipoJugadoPor, htmlPanelMando } from '../src/online/movil/mando.js';
+import { htmlCuerpoMandoOpening, marcasDe } from '../src/online/movil/mando-opening.js';
+import { aPublico as publicoOpening, crearPartida, pasarTiempo, procesarAccion } from '../src/online/partida-opening.js';
+import { datosPuntuar, htmlOpening } from '../src/online/pantalla/opening.js';
 
 const partida = () => R.crear({
   equipos: [{ id: 'e0', nombre: 'Azules' }, { id: 'e1', nombre: 'Rojos' }],
@@ -147,5 +150,142 @@ describe('panel del mando en la vista de elegir equipo', () => {
     expect(botones(html)).toContain('m-pasar');
     expect(botones(html)).not.toContain('m-jugar-por');
     expect(html).not.toContain('Jugar por otro equipo');
+  });
+});
+
+describe('mando del opening, modo hablada', () => {
+  test('marcasDe', () => {
+    expect(marcasDe('cancion,anime')).toEqual({ cancion: true, artista: false, anime: true });
+    expect(marcasDe('')).toEqual({ cancion: false, artista: false, anime: false });
+  });
+  test('acciones del mando del opening con la carta y el turno que se ven', async () => {
+    const enviar = vi.fn(async () => {});
+    const a = accionesMando('ABCD', enviar);
+    const p = { actual: { id: 7 }, ronda: { respuestas: [{}] } };
+    await a['m-puntuar']({ marcas: 'anime' }, p);
+    expect(enviar).toHaveBeenLastCalledWith('puntuar', { carta: 7, turno: 1, cancion: false, artista: false, anime: true });
+    await a['m-ver']({}, p); expect(enviar).toHaveBeenLastCalledWith('verRespuesta', { carta: 7 });
+    await a['m-saltar']({}, p); expect(enviar).toHaveBeenLastCalledWith('revelar', { carta: 7 });
+    await a['m-siguiente-op']({}, p); expect(enviar).toHaveBeenLastCalledWith('siguiente', { carta: 7 });
+  });
+  test('cuerpo del mando del opening en hablada', () => {
+    const sala = { meta: { juego: 'opening', estado: 'jugando', anfitrion: 'h' }, jugadores: {} };
+    const p = { fase: 'respondiendo', modo: 'hablada', actual: { id: 7 }, ronda: { pendientes: ['cancion', 'anime'], respuestas: [], solucionVisible: false, turno: { uid: 'u1', limite: null } } };
+    const html = htmlCuerpoMandoOpening(p, sala, { marcas: ['anime'] });
+    expect(html).toContain('data-a="m-ver"'); expect(html).toContain('data-marcas="anime"');
+    expect(html).toContain('Anime +3'); expect(html).toContain('Canción +2'); expect(html).not.toContain('Artista +1');
+    expect(html).toContain('data-a="m-saltar"');
+    expect(htmlCuerpoMandoOpening({ ...p, fase: 'revelada' }, sala)).toContain('data-a="m-siguiente-op"');
+    expect(htmlCuerpoMandoOpening({ ...p, fase: 'final' }, sala)).not.toContain('m-saltar');
+  });
+
+  // Lo que ve el mando en la partida de prueba: Ana responde a la carta 7, sin respuestas aún.
+  const sala = { meta: { juego: 'opening', estado: 'jugando', anfitrion: 'h' }, jugadores: {} };
+  const visto = (cambios = {}) => ({
+    fase: 'respondiendo', modo: 'hablada', numero: 2, total: 5, actual: { id: 7 },
+    jugadores: [{ uid: 'u1', nombre: '<i>Ana</i>', puntos: 0 }],
+    ronda: { pendientes: ['cancion', 'artista', 'anime'], respuestas: [], solucionVisible: false, turno: { uid: 'u1', limite: null } },
+    ...cambios,
+  });
+  // El dataset del botón data-a="a" del html, como lo daría el DOM (data-x → x).
+  const dataset = (html, a) => {
+    const etiqueta = html.match(new RegExp(`<[^>]*data-a="${a}"[^>]*>`))?.[0];
+    if (!etiqueta) return null;
+    return Object.fromEntries([...etiqueta.matchAll(/data-([a-z]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+  };
+
+  test('un toque envía la carta, el turno y las marcas pintados, aunque la partida ya haya cambiado', async () => {
+    const html = htmlCuerpoMandoOpening(visto(), sala, { marcas: ['anime', 'cancion'] });
+    const enviar = vi.fn(async () => {});
+    const a = accionesMando('ABCD', enviar);
+    // Mientras tanto, la pantalla ha puntuado a Ana y ha pasado a otra canción.
+    const ahora = visto({ actual: { id: 8 }, ronda: { ...visto().ronda, respuestas: [{}] } });
+    await a['m-puntuar'](dataset(html, 'm-puntuar'), ahora);
+    expect(enviar).toHaveBeenLastCalledWith('puntuar', { carta: 7, turno: 0, cancion: true, artista: false, anime: true });
+    await a['m-ver'](dataset(html, 'm-ver'), ahora); expect(enviar).toHaveBeenLastCalledWith('verRespuesta', { carta: 7 });
+    await a['m-saltar'](dataset(html, 'm-saltar'), ahora); expect(enviar).toHaveBeenLastCalledWith('revelar', { carta: 7 });
+    const revelada = htmlCuerpoMandoOpening(visto({ fase: 'revelada' }), sala);
+    await a['m-siguiente-op'](dataset(revelada, 'm-siguiente-op'), ahora);
+    expect(enviar).toHaveBeenLastCalledWith('siguiente', { carta: 7 });
+  });
+
+  test('las marcas: un conmutador por parte pendiente, pulsado según las marcas; Confirmar lleva solo las pendientes', () => {
+    const html = htmlCuerpoMandoOpening(visto({ ronda: { ...visto().ronda, pendientes: ['artista', 'anime'] } }), sala, { marcas: ['cancion', 'anime'] });
+    expect(html).toMatch(/data-a="m-marca" data-v="anime"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/data-a="m-marca" data-v="artista"[^>]*aria-pressed="false"/);
+    expect(html).not.toContain('data-v="cancion"');
+    expect(dataset(html, 'm-puntuar').marcas).toBe('anime');
+    expect(html).toContain('Artista +1');
+  });
+
+  test('con la solución a la vista, el mando la enseña en vez de "Ver respuesta"; el nombre va escapado', () => {
+    const html = htmlCuerpoMandoOpening(visto({
+      actual: { id: 7, anime: 'Kimetsu no Yaiba', cancion: 'Gurenge', artistas: ['LiSA'], secuencia: 1, anio: 2019 },
+      ronda: { ...visto().ronda, solucionVisible: true },
+    }), sala);
+    expect(html).toContain('Gurenge'); expect(html).not.toContain('data-a="m-ver"');
+    expect(html).toContain('&lt;i&gt;Ana&lt;/i&gt;'); expect(html).not.toContain('<i>Ana</i>');
+  });
+
+  test('saltar solo mientras suena la canción; en revelada, Siguiente; en final, la nota', () => {
+    for (const fase of ['sonando', 'pulsado']) {
+      const html = htmlCuerpoMandoOpening(visto({ fase, ronda: { ...visto().ronda, turno: null } }), sala);
+      expect(botones(html)).toEqual(['m-saltar']);
+    }
+    expect(botones(htmlCuerpoMandoOpening(visto({ fase: 'revelada' }), sala))).toEqual(['m-siguiente-op']);
+    const final = htmlCuerpoMandoOpening(visto({ fase: 'final' }), sala);
+    expect(botones(final)).toEqual([]);
+    expect(final).toContain('La revancha o la vuelta a la sala de espera se eligen en la pantalla.');
+  });
+
+  test('escrita: de momento, solo saltar mientras responden', () => {
+    const html = htmlCuerpoMandoOpening(visto({ modo: 'escrita', ronda: { ...visto().ronda, turno: { uid: 'u1', limite: 1 } } }), sala);
+    expect(botones(html)).toEqual(['m-saltar']);
+  });
+
+  test('enviando, se desactiva todo lo que envía (no los conmutadores, que no envían)', () => {
+    const html = htmlCuerpoMandoOpening(visto(), sala, { enviando: true });
+    for (const a of ['m-ver', 'm-puntuar', 'm-saltar']) expect(html).toMatch(new RegExp(`data-a="${a}"[^>]*disabled`));
+    expect(html).not.toMatch(/data-a="m-marca"[^>]*disabled/);
+    expect(htmlCuerpoMandoOpening(visto({ fase: 'revelada' }), sala, { enviando: true })).toMatch(/data-a="m-siguiente-op"[^>]*disabled/);
+  });
+
+  test('htmlPanelMando pasa las marcas', () => {
+    const html = htmlPanelMando(visto(), sala, { uid: 'h', marcas: ['anime'] });
+    expect(dataset(html, 'm-puntuar').marcas).toBe('anime');
+  });
+});
+
+describe('mando y pantalla del opening a la vez', () => {
+  const opening = (id, anime, cancion, artista) => ({ id, anime, ingles: null, sinonimos: [], cancion, artistas: [artista], anio: 2019, secuencia: 1, audio: `https://a/${id}.ogg` });
+  const sala = { meta: { juego: 'opening', estado: 'jugando', anfitrion: 'h' }, jugadores: {} };
+  const dataset = (html, a) => Object.fromEntries([...html.match(new RegExp(`<[^>]*data-a="${a}"[^>]*>`))[0]
+    .matchAll(/data-([a-z]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+  const mando = { esMando: true, ahora: 1000 };
+
+  test('"Confirmar" en los dos puntúa una vez; con el rebote, el mando puntúa al siguiente', async () => {
+    const g = crearPartida([{ id: 'u1', nombre: 'Ana' }, { id: 'u2', nombre: 'Leo' }], { modo: 'hablada' },
+      [opening(1, 'Kimetsu no Yaiba', 'Gurenge', 'LiSA'), opening(2, 'Tokyo Ghoul', 'unravel', 'TK')]);
+    procesarAccion(g, { uid: 'u1', tipo: 'pulsar', datos: { carta: 1 }, hora: 0 }, { esMando: false, ahora: 0 });
+    pasarTiempo(g, 300);
+    // Los dos ven a Ana responder y marcan la canción.
+    const enviadas = [];
+    const a = accionesMando('ABCD', async (tipo, datos) => { enviadas.push({ tipo, datos }); });
+    const delMando = htmlCuerpoMandoOpening(publicoOpening(g), sala, { marcas: ['cancion'] });
+    await a['m-puntuar'](dataset(delMando, 'm-puntuar'), publicoOpening(g));
+    const dePantalla = datosPuntuar(dataset(htmlOpening(g, { marcas: ['cancion'] }), 'puntuar'));
+    expect(procesarAccion(g, { uid: null, tipo: 'puntuar', datos: dePantalla }, mando)).toEqual({ ok: true });
+    expect(procesarAccion(g, { uid: 'h', ...enviadas[0] }, mando)).toEqual({ ok: false, motivo: 'turno-viejo' });
+    expect(g.jugadores.map((j) => j.puntos)).toEqual([2, 0]);
+    // Rebote: Leo pulsa y acierta el anime, puntuado desde el mando.
+    expect(g.fase).toBe('sonando');
+    procesarAccion(g, { uid: 'u2', tipo: 'pulsar', datos: { carta: 1 }, hora: 2000 }, { esMando: false, ahora: 2000 });
+    pasarTiempo(g, 2300);
+    const otra = htmlCuerpoMandoOpening(publicoOpening(g), sala, { marcas: ['anime'] });
+    expect(otra).toContain('¿Qué ha acertado Leo?'); expect(otra).not.toContain('Canción +2');
+    await a['m-puntuar'](dataset(otra, 'm-puntuar'), publicoOpening(g));
+    expect(enviadas[1].datos).toMatchObject({ carta: 1, turno: 1, anime: true });
+    expect(procesarAccion(g, { uid: 'h', ...enviadas[1] }, mando)).toEqual({ ok: true });
+    expect(g.jugadores.map((j) => j.puntos)).toEqual([2, 3]);
   });
 });
