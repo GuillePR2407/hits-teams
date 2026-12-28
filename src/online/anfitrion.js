@@ -307,13 +307,19 @@ export async function arrancarAnfitrion(c, repo, {
   }
 
   // El reloj: el juego que lo necesita (alPasarTiempo) cambia g al pasar el tiempo, y se guarda por el
-  // mismo camino que una acción. No mientras se reclama ni dentro de una vuelta de tick().
+  // mismo camino que una acción. No mientras se reclama la partida, ni con la partida terminada: durante una
+  // revancha, guardar la vieja pisaría a la nueva, cuya transacción va antes. Un fallo se avisa una vez por
+  // error, no en cada vuelta.
+  let falloReloj = null;
   function pasarTiempo() {
-    if (!g || parado || reclamando || ocupado || !juego()?.alPasarTiempo) return;
+    if (!g || parado || reclamando || revanchando || !juego()?.alPasarTiempo || juego().terminada(g)) return;
     try {
-      if (juego().alPasarTiempo(g, reloj.ahora()) !== true) return;
+      const cambio = juego().alPasarTiempo(g, reloj.ahora());
+      falloReloj = null;
+      if (cambio !== true) return;
     } catch (error) {
-      fallo('reloj')(error);
+      if (error?.message !== falloReloj) fallo('reloj')(error);
+      falloReloj = error?.message;
       return;
     }
     guardar();

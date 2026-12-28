@@ -2,7 +2,9 @@
 import { describe, expect, test, vi } from 'vitest';
 import { arrancarAnfitrion } from '../src/online/anfitrion.js';
 import { juegoAnio } from '../src/online/juegos/anio.js';
-import { C, esperar, repoFalso } from './apoyo/repo-falso.js';
+import { crearPartida } from '../src/online/partida-anio.js';
+import { CANCIONES } from '../src/juego-anio/canciones.js';
+import { C, esperar, repoFalso, salaBase } from './apoyo/repo-falso.js';
 
 const LISTA = { ok: true };
 const conAudio = (lista) => lista.map((c) => ({ ...c, audio: `a${c.id}` }));
@@ -15,9 +17,28 @@ function relojFalso() {
   return r;
 }
 
-async function arrancar(anio = juegoAnio) {
-  const repo = repoFalso();
-  const reloj = relojFalso();
+// Una partida guardada por otra pestaña (o por esta antes de recargar), y su sala.
+const guardada = (cambios = {}) => Object.assign(
+  crearPartida([{ id: 'ea', nombre: 'Azules' }, { id: 'eb', nombre: 'Rojos' }], { meta: 5 }, conAudio(CANCIONES)),
+  { rechazados: [], sesion: 'antes-de-recargar' }, cambios,
+);
+const salaEn = (estado) => Object.assign(salaBase(), { meta: { ...salaBase().meta, estado } });
+
+// Las transacciones sobre privado se quedan en cola hasta soltar(), y entonces se resuelven en orden,
+// como en Firebase con una red lenta.
+function retrasarGuardados(repo) {
+  const original = repo.guardarPrivadoSi;
+  const cola = [];
+  repo.guardarPrivadoSi = (...args) => new Promise((ok, mal) => cola.push(() => original(...args).then(ok, mal)));
+  return {
+    cola,
+    async soltar() {
+      while (cola.length) await cola.shift()();
+    },
+  };
+}
+
+async function arrancar(anio = juegoAnio, { repo = repoFalso(), reloj = relojFalso() } = {}) {
   const o = {
     cargar: vi.fn(async (lista) => conAudio(lista)),
     alCambiar: vi.fn(),
@@ -75,6 +96,70 @@ describe('reloj', () => {
     await esperar();
     expect(anio.alPasarTiempo).not.toHaveBeenCalled();
     expect(repo.privados).toEqual([]);
+  });
+
+  test('al ceder la partida a otra pestaña el reloj se suelta', async () => {
+    const repo = repoFalso({ estado: guardada(), sala: salaEn('jugando') });
+    const anioA = conReloj();
+    const a = await arrancar(anioA, { repo });
+    await esperar();
+    await arrancar(conReloj(), { repo }); // b se la queda
+    await esperar();
+    expect(a.reloj.soltados).toBe(1);
+    anioA.alPasarTiempo.mockClear();
+    a.reloj.avanzar(1000);
+    expect(anioA.alPasarTiempo).not.toHaveBeenCalled();
+  });
+
+  test('mientras se reclama la partida guardada el reloj no hace nada', async () => {
+    const repo = repoFalso({ estado: guardada(), sala: salaEn('jugando') });
+    let reclamada;
+    const reclamar = repo.reclamarPrivado;
+    repo.reclamarPrivado = (...args) => new Promise((ok) => { reclamada = () => reclamar(...args).then(ok); });
+    const anio = conReloj();
+    const reloj = relojFalso();
+    const arrancando = arrancar(anio, { repo, reloj });
+    await vi.waitFor(() => expect(reclamada).toBeDefined());
+    reloj.avanzar(1000);
+    expect(anio.alPasarTiempo).not.toHaveBeenCalled();
+    await reclamada();
+    await arrancando;
+    reloj.avanzar(100);
+    expect(anio.alPasarTiempo).toHaveBeenCalledWith(expect.any(Object), 1100);
+  });
+
+  test('con la partida terminada el reloj no guarda: una revancha en vuelo no se pisa con la vieja', async () => {
+    const repo = repoFalso({ estado: guardada({ fase: 'final' }), sala: salaEn('final') });
+    const anio = { ...juegoAnio, alPasarTiempo: vi.fn((g) => { g.tics = (g.tics ?? 0) + 1; return true; }) };
+    const { anfitrion, reloj } = await arrancar(anio, { repo });
+    await esperar();
+    const lenta = retrasarGuardados(repo);
+    const revancha = anfitrion.revancha();
+    await vi.waitFor(() => expect(lenta.cola).toHaveLength(1)); // la nueva, aún sin confirmar
+    reloj.avanzar(100);
+    await lenta.soltar();
+    expect(await revancha).toEqual(LISTA);
+    await esperar();
+    await lenta.soltar();
+    expect(repo.privados.at(-1).fase).not.toBe('final');
+    expect(repo.ultimoPublico().fase).not.toBe('final');
+    expect(anio.alPasarTiempo.mock.calls.every(([g]) => g.fase !== 'final')).toBe(true);
+  });
+
+  test('un fallo del reloj se avisa una vez por error, no en cada vuelta', async () => {
+    const anio = { ...juegoAnio, alPasarTiempo: vi.fn(() => { throw new Error('roto'); }) };
+    const { reloj, alFallar } = await empezada(anio);
+    const deReloj = () => alFallar.mock.calls.filter(([, que]) => que === 'reloj');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    reloj.avanzar(100);
+    reloj.avanzar(100);
+    reloj.avanzar(100);
+    expect(deReloj()).toHaveLength(1);
+    anio.alPasarTiempo.mockImplementation(() => { throw new Error('otro'); });
+    reloj.avanzar(100);
+    reloj.avanzar(100);
+    expect(deReloj()).toHaveLength(2);
+    console.error.mockRestore();
   });
 
   test('parar suelta el reloj', async () => {
