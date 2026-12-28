@@ -189,8 +189,13 @@ function accionAlAzar(g, azar, ahora) {
   else if (n === 6) siguiente(g);
   else if (n === 7) corregir(g, Math.floor(azar() * 4), parte(), azar() < 0.5);
   else if (n === 8) verRespuesta(g);
-  else pulsar(g, uid(), ahora, ahora);
+  else if (azar() < 0.15) {
+    // Expulsar o volver a entrar (R9: expulsar no es vetar).
+    const u = uid();
+    if (azar() < 0.5) quitarJugador(g, u); else anadirJugador(g, { uid: u, nombre: NOMBRES[u] });
+  } else pulsar(g, uid(), ahora, ahora);
 }
+const NOMBRES = { u1: 'Ana', u2: 'Leo', u3: 'Eva' };
 
 test('1000 partidas al azar: nunca más de 6 puntos por canción, nunca negativos, y todas llegan a final', () => {
   // azar con semilla: mulberry32(semilla), definida en el test; si falla, el mensaje lleva la semilla.
@@ -260,6 +265,7 @@ test('sin artista: 300 partidas al azar nunca dan más de 5 puntos ni marcan el 
       expect(g.ronda.respuestas.reduce((s, r) => s + r.puntos, 0), `semilla ${semilla}`).toBeLessThanOrEqual(5);
       expect(g.ronda.respuestas.every((r) => r.marcas.artista === null), `semilla ${semilla}`).toBe(true);
       expect(g.ronda.pendientes.includes('artista'), `semilla ${semilla}`).toBe(false);
+      expect(g.jugadores.every((j) => j.puntos >= 0), `semilla ${semilla}`).toBe(true);
     }
   }
 });
@@ -269,4 +275,34 @@ test('g es JSON puro', () => {
   turnoDe(g, 'u1', 0); responder(g, 'u1', { cancion: 'Gurenge', artista: '', anime: '' }, 1000);
   pulsar(g, 'u2', 2000, 2000);
   expect(JSON.parse(JSON.stringify(g))).toEqual(g);
+});
+
+test('expulsado y vuelto a entrar: corregir no lo deja en negativo (R9)', () => {
+  const g = crear({ jugadores, modo: 'hablada', openings });
+  turnoDe(g, 'u1', 0); puntuar(g, { cancion: true, artista: false, anime: false });
+  expect(puntos(g, 'u1')).toBe(2);
+  expect(quitarJugador(g, 'u1')).toBe(true);
+  expect(anadirJugador(g, { uid: 'u1', nombre: 'Ana' })).toBe(true); expect(puntos(g, 'u1')).toBe(0);
+  expect(corregir(g, 0, 'cancion', false)).toBe(false);
+  expect(puntos(g, 'u1')).toBe(0); expect(g.ronda.respuestas[0]).toEqual({ uid: 'u1', texto: null, marcas: { cancion: true, artista: false, anime: false }, puntos: 2 });
+  expect(g.ronda.pendientes).toEqual(['artista', 'anime']);
+});
+
+test('expulsado y vuelto a entrar: no pulsa otra vez en la misma canción, sí en la siguiente (R9)', () => {
+  const g = crear({ jugadores, modo: 'hablada', openings });
+  pulsar(g, 'u1', 0, 0);
+  expect(quitarJugador(g, 'u1')).toBe(true); expect(g.ronda.bloqueados).toEqual(['u1']); expect(g.fase).toBe('sonando');
+  anadirJugador(g, { uid: 'u1', nombre: 'Ana' });
+  expect(pulsar(g, 'u1', 1000, 1000)).toBe(false); expect(g.fase).toBe('sonando');
+  expect(pulsar(g, 'u2', 1000, 1000)).toBe(true);
+  revelar(g); siguiente(g);
+  expect(pulsar(g, 'u1', 2000, 2000)).toBe(true);
+});
+
+test('el expulsado bloqueado no cuenta como quien puede pulsar', () => {
+  const g = crear({ jugadores: jugadores.slice(0, 2), modo: 'hablada', openings });
+  turnoDe(g, 'u1', 0); puntuar(g, nada);
+  expect(g.fase).toBe('sonando');
+  expect(quitarJugador(g, 'u2')).toBe(true);
+  expect(g.ronda.bloqueados).toEqual(['u1', 'u2']); expect(g.fase).toBe('revelada');
 });

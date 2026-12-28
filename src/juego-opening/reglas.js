@@ -73,7 +73,7 @@ function aSonando(g) {
   g.reproduciendo.pausado = false;
 }
 
-// Los desconectados cuentan como que pueden pulsar.
+// Solo cuentan los presentes (los expulsados ya no están en g.jugadores); los desconectados pueden pulsar.
 const quedaQuienPulse = (g) => g.jugadores.some((j) => !g.ronda.bloqueados.includes(j.uid));
 
 // aciertos(parte) → boolean, solo para las partes pendientes.
@@ -110,7 +110,8 @@ export function quitarJugador(g, uid) {
   }
   if (g.fase === 'respondiendo' && ronda.turno?.uid === uid) resolver(g, uid, null, () => false);
   g.jugadores = g.jugadores.filter((j) => j.uid !== uid);
-  ronda.bloqueados = ronda.bloqueados.filter((b) => b !== uid);
+  // Expulsar no es vetar (R9): si vuelve con el mismo uid, no pulsa otra vez en esta canción.
+  if (!ronda.bloqueados.includes(uid)) ronda.bloqueados.push(uid);
   if (EN_JUEGO.includes(g.fase) && !quedaQuienPulse(g)) aRevelada(g);
   return true;
 }
@@ -120,6 +121,8 @@ export function pulsar(g, uid, hora, ahora) {
   const { ronda } = g;
   if (!jugador(g, uid) || ronda.bloqueados.includes(uid)) return false;
   if (ronda.ventana?.pulsaciones.some((p) => p.uid === uid)) return false;
+  // En pulsado, una pulsación que llega tras ventana.hasta pero antes del siguiente tick del anfitrión aún
+  // cuenta: la ventana solo se cierra en cerrarVentana, y gana la menor hora del servidor.
   if (!ronda.ventana) {
     ronda.ventana = { hasta: ahora + VENTANA_MS, pulsaciones: [] };
     g.fase = 'pulsado';
@@ -209,6 +212,7 @@ export function corregir(g, indice, parte, valor) {
   if (actual === null || actual === undefined || actual === valor) return false;
   if (valor && ronda.respuestas.some((otra) => otra !== r && otra.marcas[parte] === true)) return false;
   const diferencia = valor ? PUNTOS[parte] : -PUNTOS[parte];
+  if (j.puntos + diferencia < 0) return false; // p. ej. expulsado y vuelto a entrar con 0 puntos
   r.marcas[parte] = valor;
   r.puntos += diferencia;
   j.puntos += diferencia;
