@@ -33,7 +33,9 @@ export async function arrancarAnfitrion(c, repo, {
   let acciones = [];
   let solicitudes = {};
   let empezando = null;
-  let estadoPuesto = false;
+  let revanchando = null;
+  let volviendo = null;
+  let estadoPuesto = null; // el último meta.estado que ha escrito este bucle
   let parado = false;
   let soltar = [];
 
@@ -117,11 +119,14 @@ export async function arrancarAnfitrion(c, repo, {
     }, fallo('guardar')); // sin borrar: al reintentar se vuelven a aplicar sobre lo último guardado
   }
 
-  // Si se recargó entre marcar la sala y guardar la partida (o al revés), se pone al día.
+  // meta.estado sigue a la partida: 'jugando' mientras dura y 'final' cuando el juego dice que ha
+  // terminado. También pone al día la sala si se recargó entre marcarla y guardar la partida (o al revés).
   function ajustarEstado() {
-    if (!g || estadoPuesto || juego().terminada(g) || sala.meta.estado === 'jugando') return;
-    estadoPuesto = true;
-    repo.ponerEstado(c, 'jugando').catch(fallo('estado'));
+    if (!g) return;
+    const quiere = juego().terminada(g) ? 'final' : 'jugando';
+    if (estadoPuesto === quiere || sala.meta.estado === quiere) return;
+    estadoPuesto = quiere;
+    repo.ponerEstado(c, quiere).catch(fallo('estado'));
   }
 
   /* ---------- lo que cambia la partida ---------- */
@@ -208,6 +213,7 @@ export async function arrancarAnfitrion(c, repo, {
       // Siempre: una acción vista se guarda (y luego se borra) o, si no cambió nada, se borra ya.
       if (cambio && g) {
         guardar(lote);
+        ajustarEstado();
         cambiado();
       } else lote.forEach(borrar);
     }
@@ -256,22 +262,89 @@ export async function arrancarAnfitrion(c, repo, {
     if (parado) return no('ya-empezada');
     if (g) return LISTA;
     if (creada.error) return no(creada.error);
-    g = creada.g;
+    estrenar(creada.g);
+    return LISTA;
+  }
+
+  // Una partida recién barajada: la sala se marca antes de guardarla.
+  function estrenar(nueva) {
+    g = nueva;
     g.rechazados = [];
-    estadoPuesto = true;
+    estadoPuesto = 'jugando';
     repo.ponerEstado(c, 'jugando').catch(fallo('estado'));
     guardar();
+    cambiado();
+    tick();
+  }
+
+  // { ok } o { ok: false, motivo }. Las llamadas mientras carga esperan a la misma carga.
+  function empezar() {
+    if (volviendo) return volviendo.then(empezar);
+    if (g) return Promise.resolve(LISTA);
+    if (parado) return Promise.resolve(no('ya-empezada'));
+    empezando ??= crear().finally(() => { empezando = null; });
+    return empezando;
+  }
+
+  /* ---------- después de la partida ---------- */
+  // Revancha: otra partida, barajada de nuevo, con los equipos de la que ha terminado (en su orden, así
+  // conservan el color). Los que lleguen después entran como en cualquier partida.
+  async function nuevaPartida() {
+    const vieja = g;
+    const equipos = () => vieja.equipos.map(({ id, nombre }) => ({ id, nombre }));
+    const creada = await juego().crear(equipos, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
+    if (parado) return no('parada');
+    if (g !== vieja) return no('otra-partida');
+    if (creada.error) return no(creada.error);
+    estrenar(creada.g);
+    return LISTA;
+  }
+
+  function revancha() {
+    if (parado) return Promise.resolve(no('parada'));
+    if (revanchando) return revanchando;
+    if (!g || volviendo || !juego().terminada(g)) return Promise.resolve(no('no-terminada'));
+    revanchando = nuevaPartida().finally(() => { revanchando = null; });
+    return revanchando;
+  }
+
+  // Volver a la sala de espera: la partida guardada se borra por el mismo camino por el que se guarda (solo
+  // si sigue siendo de este bucle); después, la publicada y el estado. Si falla, la partida sigue como estaba.
+  async function aEspera() {
+    const vieja = g;
+    g = null; // mientras se borra no se aplica nada
+    let borrada;
+    try {
+      borrada = await repo.guardarPrivadoSi(c, null, sesion);
+    } catch (error) {
+      if (!parado) g = vieja;
+      throw error;
+    }
+    if (parado) return no('parada');
+    if (!borrada) {
+      g = vieja;
+      ceder();
+      return no('otra-pestana');
+    }
+    duenio = false;
+    porPublicar = false;
+    estadoPuesto = 'espera';
+    yaAplicadas = new Set();
+    await Promise.all([
+      repo.publicar(c, null).catch(fallo('publicar')),
+      repo.ponerEstado(c, 'espera').catch(fallo('estado')),
+    ]);
     cambiado();
     tick();
     return LISTA;
   }
 
-  // { ok } o { ok: false, motivo }. Las llamadas mientras carga esperan a la misma carga.
-  function empezar() {
-    if (g) return Promise.resolve(LISTA);
-    if (parado) return Promise.resolve(no('ya-empezada'));
-    empezando ??= crear().finally(() => { empezando = null; });
-    return empezando;
+  function volverAEspera() {
+    if (parado) return Promise.resolve(no('parada'));
+    if (volviendo) return volviendo;
+    if (!g || revanchando || !juego().terminada(g)) return Promise.resolve(no('no-terminada'));
+    volviendo = aEspera().finally(() => { volviendo = null; });
+    return volviendo;
   }
 
   /* ---------- arranque ---------- */
@@ -290,6 +363,8 @@ export async function arrancarAnfitrion(c, repo, {
 
   return {
     empezar,
+    revancha,
+    volverAEspera,
     accionLocal(tipo, datos = {}) {
       locales.push({ uid: null, tipo, datos });
       tick();

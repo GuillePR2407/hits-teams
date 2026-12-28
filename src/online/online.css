@@ -101,3 +101,23 @@
 .crear-equipo md-outlined-text-field { width: 100%; }
 .crear-equipo .fallo { color: var(--md-sys-color-error); }
 .crear-equipo .fallo:empty { display: none; }
+
+/* ---------- pantalla de sala: partida del juego del año ---------- */
+/* Las piezas (disco, línea, revelación, final) son las de "Jugar aquí", en tema/base.css. Aquí se ajusta
+   a una tele o una pestaña compartida: nadie la toca, se lee de lejos y el año es lo que más se ve. */
+.partida-pantalla { min-height: 100dvh; display: flex; flex-direction: column; }
+.partida-pantalla .barra { margin-top: auto; padding-top: 16px; }
+.partida-pantalla .linea + .acciones { margin-bottom: 24px; }
+/* Los huecos no se tocan aquí: solo marcan dónde puede ir la carta. */
+.hueco.quieto { display: block; opacity: .6; }
+/* En la tele el año es lo más grande de toda la partida: es el momento que todos esperan. En pantallas
+   anchas la canción va al lado, así la pregunta de título y artista se ve sin bajar. */
+.partida-pantalla .revelada .grande { font-size: clamp(4rem, 11vw, 15rem); }
+@media (min-width: 1000px) { .partida-pantalla .revelada { flex-wrap: nowrap; } }
+.partida-pantalla .revelada img { width: clamp(96px, 12vw, 260px); }
+.retadores {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 28px;
+  font-size: var(--md-sys-typescale-title-large-size); font-weight: 600;
+}
+.retadores li { display: flex; align-items: center; gap: 12px; }
+.partida-pantalla .barra .codigo { color: var(--md-sys-color-on-surface); }

@@ -186,6 +186,27 @@ describe('repo', () => {
     await expect(ana.repo.reclamarPrivado(otra, 'x')).rejects.toThrow(/permission/i);
   });
 
+  test('volver a la sala de espera: con null se borra la partida (solo la propia) y la publicada', async () => {
+    const otra = await anfitrion.crearSala({ juego: 'anio', opciones });
+    await anfitrion.guardarPrivadoSi(otra, { fase: 'final', sesion: 'a' }, 'a');
+    await anfitrion.publicar(otra, { fase: 'final' });
+    await anfitrion.ponerEstado(otra, 'final');
+    // otra sesión no la borra
+    expect(await anfitrion.guardarPrivadoSi(otra, null, 'b')).toBe(false);
+    expect((await anfitrion.leerPrivado(otra)).estado).toEqual({ fase: 'final', sesion: 'a' });
+    // la suya sí, y el token del mando se queda
+    expect(await anfitrion.guardarPrivadoSi(otra, null, 'a')).toBe(true);
+    const { estado, tokenMando } = await anfitrion.leerPrivado(otra);
+    expect(estado).toBeNull();
+    expect(tokenMando).toEqual(expect.any(String));
+    await anfitrion.publicar(otra, null);
+    await anfitrion.ponerEstado(otra, 'espera');
+    const sala = await hasta((cb) => anfitrion.escucharSala(otra, cb), (s) => s.meta.estado === 'espera');
+    expect(sala.publico).toBeNull();
+    // y se puede empezar otra
+    expect(await anfitrion.guardarPrivadoSi(otra, { fase: 'colocar', sesion: 'b' }, 'b')).toBe(true);
+  });
+
   test('salir libera la presencia y una reconexión no la recupera', async () => {
     const eva = await otroUsuario('eva');
     await eva.repo.unirse(codigo, 'Eva');

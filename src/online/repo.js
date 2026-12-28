@@ -190,18 +190,19 @@ export async function borrarAccion(c, key) {
   await remove(enSala(c, `acciones/${key}`));
 }
 
+// null la borra (al volver a la sala de espera).
 export async function publicar(c, publico) {
-  await escribir(enSala(c, 'publico'), JSON.stringify(publico));
+  await escribir(enSala(c, 'publico'), publico == null ? null : JSON.stringify(publico));
 }
 
 export async function guardarPrivado(c, g) {
   await escribir(nodo(`privado/${c}/estado`), JSON.stringify(g));
 }
 
-// Guarda la partida solo si sigue siendo de esta pestaña (o aún no hay ninguna). Es una transacción:
-// si otra pestaña la ha reclamado, no escribe nada y devuelve false.
+// Guarda la partida solo si sigue siendo de esta pestaña (o aún no hay ninguna); con null la borra. Es una
+// transacción: si otra pestaña la ha reclamado, no escribe nada y devuelve false.
 export async function guardarPrivadoSi(c, g, sesion) {
-  const texto = JSON.stringify(g); // ya: g sigue cambiando mientras se espera
+  const texto = g == null ? null : JSON.stringify(g); // ya: g sigue cambiando mientras se espera
   await uidActual();
   const { committed } = await runTransaction(nodo(`privado/${c}/estado`), (actual) => {
     if (actual !== null && JSON.parse(actual).sesion !== sesion) return undefined; // de otra: no se toca

@@ -1,5 +1,5 @@
 /*
-  "Jugar aquí": las piezas propias de esta vista (las compartidas están en tema/base.css).
+  "Jugar aquí": las piezas propias de esta vista (las compartidas con la pantalla de sala están en tema/base.css).
   Contexto .pantalla-sala: el dispositivo lo mira todo el grupo a la vez.
 */
 .aqui h2 { margin-block: 0 4px; }
@@ -30,38 +30,7 @@
 .aqui details ul { padding-left: 1.2em; margin: 8px 0 0; display: grid; gap: 10px; color: var(--md-sys-color-on-surface-variant); max-width: 70ch; }
 .aqui details strong { color: var(--md-sys-color-on-surface); }
 
-/* ---------- escucha: el disco suena con el color del equipo en turno ---------- */
-.escucha { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; margin-bottom: 32px; }
-.escucha .texto { flex: 1 1 300px; display: grid; gap: 14px; }
-.disco {
-  --t: clamp(120px, 14vw, 220px);
-  width: var(--t); height: var(--t); border-radius: 50%; border: 0; flex: none; padding: 0; position: relative;
-  background: repeating-radial-gradient(circle, #14161d 0 3px, #22252f 3px 5px);
-  box-shadow: 0 0 0 1px var(--md-sys-color-outline-variant);
-}
-.disco::before {
-  content: ''; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(transparent 0 8%, #ffffff2e 12%, transparent 17% 58%, #ffffff2e 62%, transparent 67%);
-}
-.disco.suena::before { animation: girar 1.8s linear infinite; }
-.disco span {
-  position: absolute; inset: 29%; border-radius: 50%; background: var(--color); color: #10131c;
-  display: grid; place-items: center;
-}
-.disco svg { width: 46%; fill: currentColor; }
-@keyframes girar { to { transform: rotate(1turn); } }
-.progreso {
-  height: 6px; border-radius: 3px; overflow: hidden; max-width: 420px;
-  background: var(--md-sys-color-surface-container-highest);
-}
-.progreso i { display: block; height: 100%; width: 0; background: var(--md-sys-color-primary); }
-
 /* ---------- retos ---------- */
-.aqui .panel {
-  display: grid; gap: 16px; padding: clamp(16px, 2vw, 28px);
-  border-radius: var(--md-sys-shape-corner-large);
-  background: var(--md-sys-color-surface-container);
-}
 /* Botón de equipo retador: el color del equipo dice quién es; al elegirlo se rellena. */
 .aqui .equipo {
   display: inline-flex; align-items: center; gap: 12px;
@@ -74,57 +43,8 @@
 .aqui .equipo[aria-pressed=true] { background: var(--color); color: #10131c; }
 .aqui .equipo[aria-pressed=true] .punto { box-shadow: 0 0 0 2px #10131c; }
 
-/* ---------- revelación: el año, enorme, sobre la etiqueta del color de su década ---------- */
-.revelada { display: flex; flex-wrap: wrap; gap: 24px 36px; align-items: center; margin-bottom: 28px; }
-.revelada .etiqueta {
-  display: flex; align-items: center; gap: clamp(12px, 2vw, 28px);
-  max-width: 100%; padding: clamp(12px, 1.6vw, 22px); padding-inline-end: clamp(20px, 3vw, 44px);
-  border-radius: var(--md-sys-shape-corner-extra-large);
-  background: var(--decada); color: #10131c;
-  animation: aparece .45s cubic-bezier(.2, 0, 0, 1);
-}
-.revelada img {
-  width: clamp(80px, 12vw, 200px); aspect-ratio: 1; border-radius: var(--md-sys-shape-corner-large);
-  background: #0002; display: block;
-}
-.revelada .grande {
-  font-size: clamp(3.25rem, 12vw, 11rem); line-height: .85; font-weight: 900;
-  font-variant-numeric: tabular-nums; letter-spacing: -.03em;
-}
-.revelada .texto { flex: 1 1 280px; display: grid; gap: 12px; justify-items: start; }
-.revelada .artista { font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
-.revelada .disco { --t: clamp(88px, 8vw, 132px); }
-.aqui .veredicto { margin-bottom: 20px; }
-.aqui .linea-de { margin-top: 32px; }
-@keyframes aparece { from { transform: scale(.9); opacity: 0; } }
-
-/* ---------- final ---------- */
-.aqui .final { display: grid; gap: 32px; }
-.aqui .final > ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; }
-.aqui .final h3 { display: flex; gap: 12px; align-items: center; }
-
-.barra {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 40px;
-  padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-/* ---------- sonido bloqueado por el navegador ---------- */
-.activar-sonido {
-  position: fixed; inset: 0; z-index: 20; border: 0; padding: 24px;
-  display: grid; place-items: center; text-align: center;
-  background: color-mix(in srgb, var(--md-sys-color-scrim) 72%, transparent);
-  color: #fff;
-}
-.activar-sonido[hidden] { display: none; }
-
 @media (max-width: 520px) {
-  .escucha .texto { flex-basis: 170px; }
   .aqui .fila { gap: 10px; }
   /* En un móvil que se pasa de mano en mano, el marcador no puede comerse la pantalla con 6 equipos. */
   .pantalla-sala.aqui .marcador li { flex-basis: 120px; padding: 8px 12px; font-size: 1rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .disco.suena::before { animation: none; }
-  .revelada .etiqueta { animation: none; }
 }

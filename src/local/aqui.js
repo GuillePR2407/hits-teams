@@ -1,9 +1,10 @@
 import * as R from '../juego-anio/reglas.js';
 import { CANCIONES } from '../juego-anio/canciones.js';
 import { cargarCanciones, filtrarCanciones } from '../juego-anio/musica.js';
-import { esc, url, crearAviso, enviarConEnter, enfocar } from '../ui/html.js';
-import { intentarReproducir } from '../ui/audio.js';
-import { color, decada, htmlLinea, htmlMarcador, nombreHueco } from '../ui/linea.js';
+import { esc, crearAviso, enviarConEnter, enfocar } from '../ui/html.js';
+import { crearReproductor, htmlDisco, htmlEscucha, pintarDisco } from '../ui/reproductor.js';
+import { color, htmlLinea, htmlMarcador, nombreHueco } from '../ui/linea.js';
+import { htmlGanador, htmlLineaRetos, htmlRanking, htmlRevelada, puedenRetar } from '../ui/anio.js';
 import { ir } from '../router.js';
 import './aqui.css';
 
@@ -12,14 +13,12 @@ import './aqui.css';
 export function montarAqui(contenedor) {
   const app = document.createElement('main');
   app.className = 'pantalla-sala aqui';
-  const audio = document.createElement('audio');
-  audio.preload = 'auto';
+  contenedor.replaceChildren(app);
   // Si el navegador bloquea el sonido, una capa a pantalla completa pide un toque.
-  const capa = document.createElement('button');
-  capa.className = 'activar-sonido';
-  capa.hidden = true;
-  capa.innerHTML = '<span class="headline-large">Toca para activar el sonido</span>';
-  contenedor.replaceChildren(app, audio, capa);
+  const musica = crearReproductor(contenedor, {
+    alError: () => avisar('No se pudo reproducir. Revisa la conexión y vuelve a intentarlo.'),
+  });
+  const { audio } = musica;
   const avisar = crearAviso(contenedor);
 
   const GUARDADO = 'hits-por-equipos';
@@ -43,37 +42,10 @@ export function montarAqui(contenedor) {
   }
 
   /* ---------- música ---------- */
-  function prepararAudio() {
-    audio.pause();
-    if (g?.carta) audio.src = g.carta.audio;
-    else audio.removeAttribute('src');
-  }
-  const sonar = () => intentarReproducir(audio,
-    () => { capa.hidden = false; },
-    () => avisar('No se pudo reproducir. Revisa la conexión y vuelve a intentarlo.'));
-  function alternarAudio() {
-    if (!audio.paused) return audio.pause();
-    sonar();
-  }
-  capa.addEventListener('click', () => { capa.hidden = true; sonar(); });
-  function pintarAudio() {
-    const d = app.querySelector('.disco');
-    if (!d) return;
-    const suena = !audio.paused;
-    d.classList.toggle('suena', suena);
-    d.setAttribute('aria-label', suena ? 'Pausar canción' : 'Reproducir canción');
-    d.querySelector('path').setAttribute('d', suena ? 'M5 3h5v18H5zM14 3h5v18h-5z' : 'M6 3l15 9-15 9z');
-    const p = app.querySelector('.progreso i');
-    if (p) p.style.width = `${audio.duration ? (audio.currentTime / audio.duration) * 100 : 0}%`;
-  }
-  ['play', 'pause', 'ended', 'timeupdate', 'emptied'].forEach(ev => audio.addEventListener(ev, pintarAudio));
-
-  /* ---------- trozos de pantalla ---------- */
-  const htmlDisco = () => `<button class="disco" data-a="audio" style="${color(g.turno)}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></span></button>`;
-  const htmlEscucha = (titulo, nota) => `<section class="escucha">${htmlDisco()}<div class="texto">
-      <h2 class="headline-large">${titulo}</h2>
-      <div class="progreso"><i></i></div>
-      <p class="nota">${nota}</p></div></section>`;
+  const prepararAudio = () => musica.poner(g?.carta?.audio);
+  const alternarAudio = () => musica.alternar();
+  const pintarAudio = () => pintarDisco(app, audio);
+  musica.alCambiar(pintarAudio);
 
   /* ---------- pantallas ---------- */
   function pantallaInicio() {
@@ -110,7 +82,7 @@ export function montarAqui(contenedor) {
     const e = R.activo(g);
     const hueco = i => `<button class="hueco ${i === elegido ? 'elegido' : ''}" style="${color(g.turno)}" data-a="hueco" data-i="${i}" aria-pressed="${i === elegido}" aria-label="${nombreHueco(e.linea, i)}">${i === elegido ? '?' : '+'}</button>`;
     app.innerHTML = `${htmlMarcador(g)}
-      ${htmlEscucha(`Turno de ${esc(e.nombre)}`, 'Tocad el disco para escuchar.')}
+      ${htmlEscucha(g.turno, `Turno de ${esc(e.nombre)}`, 'Tocad el disco para escuchar.')}
       <h2 class="headline-medium">¿Dónde va esta canción?</h2>
       ${htmlLinea(e.linea, hueco)}
       <div class="acciones"><md-filled-button data-a="confirmar" ${elegido == null ? 'disabled' : ''}>${elegido == null ? 'Elegid un hueco' : `Colocar: ${nombreHueco(e.linea, elegido).toLowerCase()}`}</md-filled-button>
@@ -121,56 +93,28 @@ export function montarAqui(contenedor) {
 
   function pantallaRetos() {
     const e = R.activo(g);
-    const hueco = i => {
-      if (i === g.pos) return `<button class="hueco elegido reto" style="${color(g.turno)}" disabled aria-label="${nombreHueco(e.linea, i)}, elegido por ${esc(e.nombre)}">${esc(e.nombre)}</button>`;
-      const r = g.retos.find(x => x.pos === i);
-      if (r) return `<button class="hueco elegido reto" style="${color(r.equipo)}" disabled aria-label="${nombreHueco(e.linea, i)}, reto de ${esc(g.equipos[r.equipo].nombre)}">${esc(g.equipos[r.equipo].nombre)}</button>`;
-      return `<button class="hueco" data-a="hueco-reto" data-i="${i}" ${retador == null ? 'disabled' : ''} aria-label="${nombreHueco(e.linea, i)}">+</button>`;
-    };
-    const pueden = g.equipos.map((x, i) => i).filter(i => i !== g.turno && g.equipos[i].fichas > 0 && !g.retos.some(r => r.equipo === i));
-    const libres = e.linea.length + 1 - 1 - g.retos.length;
+    const libre = i => `<button class="hueco" data-a="hueco-reto" data-i="${i}" ${retador == null ? 'disabled' : ''} aria-label="${nombreHueco(e.linea, i)}">+</button>`;
+    const pueden = puedenRetar(g);
     app.innerHTML = `${htmlMarcador(g)}
-      ${htmlEscucha(`¿Alguien reta a ${esc(e.nombre)}?`, `${esc(e.nombre)}: decid ahora título y artista si los sabéis.`)}
-      ${htmlLinea(e.linea, hueco)}
+      ${htmlEscucha(g.turno, `¿Alguien reta a ${esc(e.nombre)}?`, `${esc(e.nombre)}: decid ahora título y artista si los sabéis.`)}
+      ${htmlLineaRetos(g, libre)}
       <div class="panel">
-        ${pueden.length && libres > 0 ? `<p class="title-large">${retador == null ? 'Retar cuesta 1 ficha. ¿Qué equipo reta?' : `${esc(g.equipos[retador].nombre)}: elegid otro hueco en la línea.`}</p>
+        ${pueden.length ? `<p class="title-large">${retador == null ? 'Retar cuesta 1 ficha. ¿Qué equipo reta?' : `${esc(g.equipos[retador].nombre)}: elegid otro hueco en la línea.`}</p>
         <div class="acciones">${pueden.map(i => `<button class="equipo" style="${color(i)}" data-a="retador" data-i="${i}" aria-pressed="${i === retador}"><span class="punto"></span>${esc(g.equipos[i].nombre)}</button>`).join('')}</div>` : '<p class="title-large">No quedan más retos posibles.</p>'}
         <div class="acciones"><md-filled-button data-a="revelar">Revelar el año</md-filled-button></div>
       </div>${htmlBarra()}`;
   }
 
   function pantallaRevelada() {
-    const e = R.activo(g);
-    const c = g.carta;
-    const res = g.resultado;
-    const texto = {
-      acierto: `¡Bien colocada! La carta es para ${e.nombre}.`,
-      robo: `${e.nombre} ha fallado. ¡${g.equipos[res.equipo ?? 0].nombre} se lleva la carta!`,
-      fallo: 'No era ahí. Nadie se lleva la carta.',
-    }[res.tipo];
-    const dueno = g.equipos[res.equipo ?? g.turno];
     app.innerHTML = `${htmlMarcador(g)}
-      <section class="revelada">
-        <div class="etiqueta" style="${decada(c.year)}">${url(c.portada) ? `<img src="${url(c.portada)}" alt="">` : ''}
-          <span class="grande display-large">${c.year}</span></div>
-        <div class="texto">
-          <p class="tema headline-medium">${esc(c.title)}<br><span class="artista">${esc(c.artist)}</span></p>
-          ${url(c.enlace) ? `<p class="nota"><a href="${url(c.enlace)}" target="_blank" rel="noopener">Escuchar entera en Apple Music</a></p>` : ''}
-          ${htmlDisco()}</div></section>
-      <h2 class="veredicto headline-large">${esc(texto)}</h2>
-      <div class="panel"><p class="title-large">¿${esc(e.nombre)} dijo bien el título y el artista?</p>
-        <div class="acciones"><md-filled-button data-a="siguiente" data-v="1">${e.fichas < R.MAX_FICHAS ? 'Sí, gana una ficha' : 'Sí, pero ya tiene el máximo'}</md-filled-button>
-        <md-outlined-button data-a="siguiente" data-v="0">No</md-outlined-button></div></div>
-      <h2 class="headline-medium linea-de">Línea de ${esc(dueno.nombre)}</h2>
-      ${htmlLinea(dueno.linea, null, res.tipo === 'fallo' ? null : dueno.linea.find(x => x.id === c.id))}
+      ${htmlRevelada(g, htmlDisco(g.turno))}
       ${htmlBarra()}`;
   }
 
   function pantallaFinal() {
-    const orden = g.equipos.map((e, i) => ({ e, i })).sort((a, b) => (b.i === g.ganador) - (a.i === g.ganador) || b.e.linea.length - a.e.linea.length);
-    app.innerHTML = `<div class="final"><header><h1 class="display-large">¡Gana ${esc(g.equipos[g.ganador].nombre)}!</h1></header>
+    app.innerHTML = `<div class="final"><header>${htmlGanador(g)}</header>
       <div class="acciones"><md-filled-button data-a="revancha" ${cargando ? 'disabled' : ''}>${cargando ? 'Cargando canciones…' : 'Jugar la revancha'}</md-filled-button><md-outlined-button data-a="nueva">Cambiar equipos</md-outlined-button></div>
-      <ol>${orden.map(({ e, i }) => `<li><h3 class="headline-small" style="${color(i)}"><span class="punto"></span>${esc(e.nombre)}: ${e.linea.length} cartas</h3>${htmlLinea(e.linea)}</li>`).join('')}</ol></div>`;
+      ${htmlRanking(g)}</div>`;
   }
 
   const htmlBarra = () => `<div class="barra"><span>Ronda ${g.ronda}</span><md-text-button data-a="salir">Salir al inicio</md-text-button></div>`;
@@ -265,5 +209,5 @@ export function montarAqui(contenedor) {
   if (previo.g && previo.g.fase !== 'final') g = previo.g;
   pintar();
 
-  return () => { audio.pause(); capa.hidden = true; };
+  return () => musica.parar();
 }

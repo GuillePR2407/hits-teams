@@ -9,6 +9,7 @@ import { estadoDeSala, rolEnSala, salaLlena } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
 import { montarEsperaPantalla } from './pantalla/espera.js';
+import { montarPartidaPantalla } from './pantalla/partida.js';
 import './online.css';
 
 const ERRORES = {
@@ -30,7 +31,7 @@ const NO_EMPIEZA = {
 const FALLOS = {
   publicar: 'No se ha podido enviar la partida a los móviles. Revisa la conexión.',
   'borrar-accion': 'No se ha podido borrar una jugada ya hecha.',
-  estado: 'No se ha podido marcar la sala como en juego.',
+  estado: 'No se ha podido cambiar el estado de la sala.',
   mando: 'No se ha podido dar el mando.',
   solicitud: 'No se ha podido atender una petición de mando.',
   expulsar: 'No se ha podido sacar al jugador.',
@@ -95,40 +96,55 @@ export function montarSala(contenedor, { codigo: c }) {
   }
 
   // La pantalla lleva el bucle del anfitrión (uno por visita, o al recuperar la sala de otra pestaña).
+  // Sin partida enseña la sala de espera; con ella, la partida, que se repinta en cada cambio.
   async function pintarPantalla() {
     pararAnfitrion?.();
     let anfitrion = null;
     let avisar = () => {};
-    let enJuego = false;
-    // La pantalla de la partida llega en la Task 10.
+    let partida = null; // la vista de la partida, si es la que está montada
+
+    const alEmpezar = async () => {
+      if (!anfitrion) return avisar('Un momento, la sala aún se está preparando.');
+      try {
+        const { ok, motivo } = await anfitrion.empezar();
+        if (!ok) avisar(NO_EMPIEZA[motivo] ?? NO_EMPIEZA.otro);
+      } catch (error) {
+        console.error('No se ha podido empezar', error);
+        avisar('No se pudieron cargar las canciones. Revisad la conexión y probad otra vez.');
+      }
+    };
+    const mostrarEspera = () => {
+      partida = null;
+      cambiarVista(() => montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar: () => pintarError('fallo') }));
+      avisar = crearAviso(contenedor); // después de montar la vista, que vacía el contenedor
+    };
     const mostrarPartida = () => {
-      if (enJuego || !montada || conError) return;
-      enJuego = true;
-      pintar('sala-mensaje', '<h1 class="headline-large">Partida en marcha</h1><p class="nota">La pantalla de la partida llega en la Task 10.</p>');
-      avisar = crearAviso(contenedor);
+      cambiarVista(() => {
+        partida = montarPartidaPantalla(contenedor, anfitrion, { codigo: c });
+        return partida.desmontar;
+      });
+      avisar = partida.avisar;
+    };
+    // El anfitrión puede avisar mientras arranca (al adoptar una partida guardada): se espera a tenerlo.
+    const alCambiar = (g) => {
+      if (!montada || conError || !anfitrion) return;
+      if (!g) {
+        if (partida) mostrarEspera();
+        return;
+      }
+      if (!partida) mostrarPartida();
+      partida.pintar(g);
     };
     const alFallar = (_error, que) => {
       if (que === 'guardar') pintarError('fallo'); // sin poder guardar, una recarga perdería la partida
       else avisar(FALLOS[que] ?? FALLOS.otro);
     };
-    cambiarVista(() => montarEsperaPantalla(contenedor, c, {
-      alEmpezar: async () => {
-        if (!anfitrion) return avisar('Un momento, la sala aún se está preparando.');
-        try {
-          const { ok, motivo } = await anfitrion.empezar();
-          if (!ok) avisar(NO_EMPIEZA[motivo] ?? NO_EMPIEZA.otro);
-        } catch (error) {
-          console.error('No se ha podido empezar', error);
-          avisar('No se pudieron cargar las canciones. Revisad la conexión y probad otra vez.');
-        }
-      },
-      alFallar: () => pintarError('fallo'),
-    }));
-    avisar = crearAviso(contenedor); // después de montar la vista, que vacía el contenedor
-    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar: mostrarPartida, alFallar, alOtraPestana: pintarOtraPestana });
+
+    mostrarEspera();
+    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar, alFallar, alOtraPestana: pintarOtraPestana });
     if (!montada || conError) return anfitrion.parar();
     pararAnfitrion = anfitrion.parar;
-    if (anfitrion.g()) mostrarPartida(); // recargada con la partida empezada
+    if (anfitrion.g()) alCambiar(anfitrion.g()); // recargada con la partida empezada
   }
 
   // Sin nombre en la sala, se pide; con él (también tras recargar), directo a esperar.

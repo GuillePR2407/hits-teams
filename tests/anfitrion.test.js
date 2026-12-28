@@ -3,6 +3,7 @@ import { arrancarAnfitrion } from '../src/online/anfitrion.js';
 import { juegoAnio } from '../src/online/juegos/anio.js';
 import { aPublico, crearPartida } from '../src/online/partida-anio.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
+import { siguiente } from '../src/juego-anio/reglas.js';
 
 const C = 'ABCD';
 const TOKEN = 'token-del-mando';
@@ -643,4 +644,127 @@ test('parar suelta todas las escuchas', async () => {
   expect(repo.escuchando()).toBe(true);
   anfitrion.parar();
   expect(repo.escuchando()).toBe(false);
+});
+
+// Una partida a punto de acabar: Azules tiene ya 5 cartas (meta 5) y solo falta pasar a la siguiente.
+const casiAcabada = (cambios) => {
+  const g = partidaGuardada(cambios);
+  g.equipos[0].linea.push(...g.mazo.splice(-4));
+  return Object.assign(g, { fase: 'revelada', resultado: { tipo: 'acierto', equipo: 0 } });
+};
+const acabada = () => {
+  const g = casiAcabada();
+  siguiente(g, false);
+  return g;
+};
+const salaEn = (estado) => {
+  const sala = salaBase();
+  sala.meta.estado = estado;
+  return sala;
+};
+
+describe('fin de la partida', () => {
+  test('al acabar la partida la sala pasa a final, una sola vez', async () => {
+    const { repo, anfitrion } = await arrancar({ estado: casiAcabada(), sala: salaEn('jugando') });
+    anfitrion.accionLocal('siguiente', { acierto: false });
+    await esperar();
+    expect(anfitrion.g().fase).toBe('final');
+    expect(repo.estados).toEqual(['final']);
+    await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    expect(repo.estados).toEqual(['final']);
+  });
+
+  test('al recargar con la partida acabada, la sala se pone en final si no lo estaba', async () => {
+    const { repo } = await arrancar({ estado: acabada(), sala: salaEn('jugando') });
+    expect(repo.estados).toEqual(['final']);
+    const ya = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    expect(ya.repo.estados).toEqual([]);
+  });
+});
+
+describe('revancha', () => {
+  test('baraja una partida nueva con los mismos equipos, la guarda, la publica y vuelve a jugando', async () => {
+    const { repo, anfitrion, cargar, alCambiar } = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    const vieja = anfitrion.g();
+    alCambiar.mockClear();
+    expect(await anfitrion.revancha()).toEqual(LISTA);
+    const g = anfitrion.g();
+    expect(g).not.toBe(vieja);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect(g.fase).toBe('colocar');
+    expect(g.ronda).toBe(1);
+    expect(g.equipos.map((e) => [e.id, e.nombre, e.linea.length])).toEqual([['ea', 'Azules', 1], ['eb', 'Rojos', 1]]);
+    expect(repo.estados).toEqual(['jugando']);
+    expect(sinFirma(repo.privados.at(-1))).toEqual(clon(g));
+    expect(repo.ultimoPublico()).toEqual(clon({ ...aPublico(g), rechazados: [] }));
+    expect(alCambiar).toHaveBeenCalledWith(g);
+    // y se juega
+    await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    expect(anfitrion.g().fase).toBe('retos');
+  });
+
+  test('solo con la partida acabada, y pulsar dos veces carga una sola vez', async () => {
+    const enJuego = await arrancar({ estado: partidaGuardada(), sala: salaEn('jugando') });
+    expect(await enJuego.anfitrion.revancha()).toEqual({ ok: false, motivo: 'no-terminada' });
+    expect(enJuego.cargar).not.toHaveBeenCalled();
+
+    const { anfitrion, cargar } = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    expect(await Promise.all([anfitrion.revancha(), anfitrion.revancha()])).toEqual([LISTA, LISTA]);
+    expect(cargar).toHaveBeenCalledTimes(1);
+  });
+
+  test('si otra pestaña se ha quedado la sala, la revancha no se guarda encima', async () => {
+    const a = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    const b = await arrancar({ repo: a.repo });
+    expect(a.alOtraPestana).toHaveBeenCalledTimes(1);
+    expect(await a.anfitrion.revancha()).toEqual({ ok: false, motivo: 'parada' });
+    expect(b.anfitrion.g().fase).toBe('final');
+  });
+});
+
+describe('volver a la sala de espera', () => {
+  test('borra la partida guardada y la publicada, pone la sala en espera y Empezar vuelve a funcionar', async () => {
+    const { repo, anfitrion, alCambiar, cargar } = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    alCambiar.mockClear();
+    expect(await anfitrion.volverAEspera()).toEqual(LISTA);
+    expect(anfitrion.g()).toBeNull();
+    expect(repo.estado).toBeNull();
+    expect(repo.sala.publico).toBeNull();
+    expect(repo.estados).toEqual(['espera']);
+    expect(alCambiar).toHaveBeenCalledWith(null);
+    // las acciones de juego ya no hacen nada
+    await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    expect(anfitrion.g()).toBeNull();
+
+    expect(await anfitrion.empezar()).toEqual(LISTA);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect(anfitrion.g().fase).toBe('colocar');
+    expect(repo.estados).toEqual(['espera', 'jugando']);
+  });
+
+  test('si otra pestaña se ha quedado la sala, no borra nada', async () => {
+    const a = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    const b = await arrancar({ repo: a.repo });
+    expect(await a.anfitrion.volverAEspera()).toEqual({ ok: false, motivo: 'parada' });
+    expect(a.repo.estado.fase).toBe('final');
+    expect(b.anfitrion.g().fase).toBe('final');
+  });
+
+  test('si no se puede borrar lo guardado, la partida sigue como estaba', async () => {
+    const { repo, anfitrion } = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    repo.fallar.add('guardarPrivado');
+    await expect(anfitrion.volverAEspera()).rejects.toThrow('falla guardarPrivado');
+    expect(anfitrion.g().fase).toBe('final');
+    expect(repo.estados).toEqual([]);
+  });
+
+  test('una pestaña que no se ha enterado de que otra la tiene no la borra', async () => {
+    const a = await arrancar({ estado: acabada(), sala: salaEn('final') });
+    a.repo.privadoTarde = true;
+    await arrancar({ repo: a.repo }); // b se la queda; a aún no lo sabe
+    expect(await a.anfitrion.volverAEspera()).toEqual({ ok: false, motivo: 'otra-pestana' });
+    expect(a.repo.estado.fase).toBe('final');
+    expect(a.repo.estados).toEqual([]);
+    expect(a.alOtraPestana).toHaveBeenCalledTimes(1);
+  });
 });
