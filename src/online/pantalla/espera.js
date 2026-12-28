@@ -66,6 +66,7 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
       if (montada) app.querySelector('.mando').hidden = true;
     });
 
+  let cargando = false;
   function pintar(sala) {
     const { equipos, sinEquipo } = repartoEspera(sala.equipos, sala.jugadores);
     const listo = puedeEmpezar(equipos);
@@ -77,16 +78,29 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
     lista.innerHTML = `
       ${html || '<p class="title-large vacio-sala">Todavía no hay equipos. Cread uno desde el móvil, o uno para cada uno si jugáis en solitario.</p>'}
       ${sinEquipo.length ? `<div class="sin-equipo"><h3 class="title-large">Eligiendo equipo</h3><ul class="miembros">${sinEquipo.map(miembroHtml).join('')}</ul></div>` : ''}`;
-    empezar.disabled = !listo;
-    estadoEmpezar.textContent = listo ? '' : 'Hacen falta al menos dos equipos con jugadores.';
+    empezar.disabled = !listo || cargando;
+    estadoEmpezar.textContent = cargando ? 'Cargando canciones…' : listo ? '' : 'Hacen falta al menos dos equipos con jugadores.';
   }
 
-  const soltar = escucharSala(c, (sala) => { if (montada) pintar(sala); }, (error) => { if (montada) alFallar?.(error); });
+  let ultima = null;
+  const soltar = escucharSala(c, (sala) => {
+    ultima = sala;
+    if (montada) pintar(sala);
+  }, (error) => { if (montada) alFallar?.(error); });
 
   app.addEventListener('click', async (ev) => {
     const a = ev.target.closest('[data-a]')?.dataset.a;
     if (a === 'inicio') ir('#/');
-    else if (a === 'empezar' && !empezar.disabled) alEmpezar?.();
+    else if (a === 'empezar' && !empezar.disabled) {
+      cargando = true;
+      if (ultima) pintar(ultima);
+      try {
+        await alEmpezar?.();
+      } finally {
+        cargando = false;
+        if (montada && ultima) pintar(ultima);
+      }
+    }
     else if (a === 'copiar') {
       try {
         await navigator.clipboard.writeText(enlace);

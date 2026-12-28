@@ -2,7 +2,9 @@
 import { esc, crearAviso } from '../ui/html.js';
 import { ir } from '../router.js';
 import { uidActual } from './firebase.js';
+import * as repo from './repo.js';
 import { ahoraServidor, escucharSala, leerMeta, salir, unirse } from './repo.js';
+import { arrancarAnfitrion } from './anfitrion.js';
 import { estadoDeSala, rolEnSala, salaLlena } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
@@ -21,6 +23,8 @@ export function montarSala(contenedor, { codigo: c }) {
   let montada = true;
   let soltar = null;
   let soltarVista = null; // la vista montada dentro (sala de espera), con sus propias escuchas
+  let pararAnfitrion = null; // el bucle del anfitrión: uno por visita de la pantalla, en espera y en juego
+  let conError = false;
 
   function cambiarVista(montar) {
     soltarVista?.();
@@ -42,6 +46,8 @@ export function montarSala(contenedor, { codigo: c }) {
 
   function pintarError(tipo) {
     soltar?.();
+    conError = true;
+    pararAnfitrion?.();
     pintar('sala-mensaje', `
       <h1 class="headline-large">${ERRORES[tipo]}</h1>
       <div class="acciones">
@@ -50,13 +56,32 @@ export function montarSala(contenedor, { codigo: c }) {
       </div>`);
   }
 
-  function pintarPantalla() {
+  async function pintarPantalla() {
+    let enJuego = false;
+    // La pantalla de la partida llega en la Task 10.
+    const mostrarPartida = () => {
+      if (enJuego || !montada) return;
+      enJuego = true;
+      pintar('sala-mensaje', '<h1 class="headline-large">Partida en marcha</h1><p class="nota">La pantalla de la partida llega en la Task 10.</p>');
+    };
+    let anfitrion = null;
     cambiarVista(() => montarEsperaPantalla(contenedor, c, {
-      // Task 9 conecta el bucle del anfitrión; hasta entonces solo se avisa.
-      alEmpezar: () => avisar('Empezar llega en la siguiente tarea'),
+      alEmpezar: async () => {
+        if (!anfitrion) return avisar('Un momento, la sala aún se está preparando.');
+        try {
+          if (!(await anfitrion.empezar())) avisar('No hay bastantes canciones con las opciones de esta sala.');
+        } catch (error) {
+          console.error('No se ha podido empezar', error);
+          avisar('No se pudieron cargar las canciones. Revisad la conexión y probad otra vez.');
+        }
+      },
       alFallar: () => pintarError('fallo'),
     }));
-    const avisar = crearAviso(contenedor);
+    const avisar = crearAviso(contenedor); // después de montar la vista, que vacía el contenedor
+    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar: mostrarPartida });
+    if (!montada || conError) return anfitrion.parar();
+    pararAnfitrion = anfitrion.parar;
+    if (anfitrion.g()) mostrarPartida(); // recargada con la partida empezada
   }
 
   // Sin nombre en la sala, se pide; con él (también tras recargar), directo a esperar.
@@ -108,7 +133,7 @@ export function montarSala(contenedor, { codigo: c }) {
     const estado = estadoDeSala(meta, await ahoraServidor());
     if (!montada) return;
     if (estado !== 'abierta') pintarError(estado);
-    else if (rolEnSala(meta, uid) === 'pantalla') pintarPantalla();
+    else if (rolEnSala(meta, uid) === 'pantalla') await pintarPantalla();
     else seguirMovil(uid);
   }
 
@@ -121,6 +146,7 @@ export function montarSala(contenedor, { codigo: c }) {
   return () => {
     montada = false;
     soltar?.();
+    pararAnfitrion?.();
     cambiarVista(null);
     salir(c).catch((e) => console.error('No se ha podido liberar la presencia', e));
   };

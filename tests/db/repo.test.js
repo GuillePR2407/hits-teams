@@ -120,6 +120,17 @@ describe('repo', () => {
     expect(sala.publico).toEqual({ fase: 'colocar', retos: [] });
   });
 
+  test('escucharSolicitudes ve el token pedido y borrarSolicitud lo quita', async () => {
+    const pedidas = await hasta((cb) => anfitrion.escucharSolicitudes(codigo, cb), (s) => s[ana.uid]);
+    expect(pedidas[ana.uid]).toBe('t1');
+    await anfitrion.borrarSolicitud(codigo, ana.uid);
+    await hasta((cb) => anfitrion.escucharSolicitudes(codigo, cb), (s) => !s[ana.uid]);
+    // borrar la de otro jugador es cosa del anfitrión
+    await ana.repo.registrarToken(codigo, 't2');
+    await expect(ana.repo.borrarSolicitud(codigo, ana.uid)).rejects.toThrow(/permission/i);
+    await anfitrion.borrarSolicitud(codigo, ana.uid);
+  });
+
   test('enviarAccion llega a escucharAcciones en orden, y borrarAccion la quita', async () => {
     const recibidas = hasta((cb) => anfitrion.escucharAcciones(codigo, cb), (l) => l.length === 2);
     await ana.repo.enviarAccion(codigo, 'confirmar', { pos: 0 });
@@ -146,6 +157,7 @@ describe('repo', () => {
     await anfitrion.expulsar(codigo, ana.uid);
     const sala = await hasta((cb) => anfitrion.escucharSala(codigo, cb), (s) => !s.jugadores?.[ana.uid]);
     expect(Object.keys(sala.jugadores)).toHaveLength(1);
+    expect((await anfitrion.leerMeta(codigo)).mandos).toBeUndefined(); // también pierde el mando
     // el expulsado no puede dejar un nodo a medias
     await expect(set(ref(ana.db, `salas/${codigo}/jugadores/${ana.uid}/conectado`), true)).rejects.toThrow(/permission/i);
     expect(iniciarFirebase().db).not.toBe(ana.db);

@@ -56,8 +56,10 @@ export const indiceEquipo = (g, id) => g.equipos.findIndex(e => e.id === id);
 export function anadirEquipo(g, { id, nombre }) {
   if (g.fase === 'final' || indiceEquipo(g, id) >= 0) return false;
   // Antes de ganar, cada línea tiene como mucho meta - 1 cartas; además tiene que quedar una para sonar.
-  // El Set evita contar dos veces la carta ya revelada.
-  const cartas = new Set([...g.mazo, ...g.descartes, ...g.equipos.flatMap(e => e.linea), g.carta]).size;
+  // Por id: la carta ya revelada está también en una línea o en descartes, y tras recuperar la partida
+  // guardada (JSON) son dos objetos distintos.
+  const todas = [...g.mazo, ...g.descartes, ...g.equipos.flatMap(e => e.linea), g.carta];
+  const cartas = new Set(todas.filter(Boolean).map(c => c.id)).size;
   if (cartas < (g.equipos.length + 1) * (g.meta - 1) + 1) return false;
   const equipo = equipoNuevo({ id, nombre });
   equipo.linea.push(robarCarta(g));

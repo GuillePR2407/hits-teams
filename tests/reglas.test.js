@@ -90,6 +90,20 @@ test('anadirEquipo se rechaza si las cartas podrían agotarse', () => {
   assert.strictEqual(g.equipos.length, 3);
 });
 
+test('anadirEquipo cuenta igual tras guardar y recuperar la partida en fase revelada', () => {
+  // Meta 5 y 2 equipos: el tercero necesita 3 × 4 + 1 = 13 cartas.
+  for (const [total, cabe] of [[12, false], [13, true]]) {
+    const g = R.crear({ equipos: [{ id: 'a', nombre: 'A' }, { id: 'b', nombre: 'B' }], meta: 5, canciones: cartas(total) });
+    R.confirmar(g, 0);
+    if (g.fase === 'retos') R.revelar(g);
+    assert.strictEqual(g.fase, 'revelada');
+    // Tras JSON la carta revelada es otro objeto distinto del que hay en la línea o en descartes.
+    const recuperada = JSON.parse(JSON.stringify(g));
+    assert.strictEqual(R.anadirEquipo(recuperada, { id: 'c', nombre: 'C' }), cabe, `${total} cartas, recuperada`);
+    assert.strictEqual(R.anadirEquipo(g, { id: 'c', nombre: 'C' }), cabe, `${total} cartas`);
+  }
+});
+
 test('indiceEquipo', () => {
   const g = dosEquipos();
   assert.strictEqual(R.indiceEquipo(g, 'b'), 1);

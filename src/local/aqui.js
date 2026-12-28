@@ -1,5 +1,6 @@
 import * as R from '../juego-anio/reglas.js';
 import { CANCIONES } from '../juego-anio/canciones.js';
+import { cargarCanciones, filtrarCanciones } from '../juego-anio/musica.js';
 import { esc, url, crearAviso, enviarConEnter, enfocar } from '../ui/html.js';
 import { intentarReproducir } from '../ui/audio.js';
 import { color, decada, htmlLinea, htmlMarcador, nombreHueco } from '../ui/linea.js';
@@ -42,31 +43,6 @@ export function montarAqui(contenedor) {
   }
 
   /* ---------- música ---------- */
-  // JSONP: así se evita el bloqueo CORS de la API de iTunes.
-  function pedirLote(ids) {
-    return new Promise((ok, mal) => {
-      const nombre = `cb${Date.now()}${Math.floor(Math.random() * 1e6)}`;
-      const s = document.createElement('script');
-      const fin = (f, v) => { clearTimeout(t); window[nombre] = () => {}; s.remove(); f(v); };
-      const t = setTimeout(() => fin(mal, new Error('tiempo agotado')), 15000);
-      window[nombre] = d => fin(ok, d.results || []);
-      s.onerror = () => fin(mal, new Error('sin conexión'));
-      s.src = `https://itunes.apple.com/lookup?id=${ids.join(',')}&country=ES&callback=${nombre}`;
-      document.head.append(s);
-    });
-  }
-  async function cargarCanciones(lista) {
-    const lotes = [];
-    for (let i = 0; i < lista.length; i += 100) lotes.push(lista.slice(i, i + 100).map(c => c.id));
-    const datos = new Map((await Promise.all(lotes.map(pedirLote))).flat().map(r => [r.trackId, r]));
-    return lista.filter(c => datos.get(c.id)?.previewUrl).map(c => {
-      const r = datos.get(c.id);
-      return {
-        id: c.id, year: c.year, title: c.title, artist: c.artist, audio: r.previewUrl,
-        portada: (r.artworkUrl100 || '').replace('100x100', '400x400'), enlace: r.trackViewUrl,
-      };
-    });
-  }
   function prepararAudio() {
     audio.pause();
     if (g?.carta) audio.src = g.carta.audio;
@@ -210,7 +186,7 @@ export function montarAqui(contenedor) {
   async function empezar() {
     if (cargando) return;
     const nombres = config.nombres.map((n, i) => n.trim() || `Equipo ${i + 1}`);
-    const lista = CANCIONES.filter(c => (config.musica === 'todo' || c.lang === config.musica) && c.year >= Number(config.epoca));
+    const lista = filtrarCanciones(CANCIONES, config);
     const hacenFalta = R.cartasNecesarias(nombres.length, config.meta);
     const faltan = n => avisar(`Con esos filtros hay ${n} canciones y hacen falta ${hacenFalta}. Elegid más música o menos cartas para ganar.`);
     if (lista.length < hacenFalta) return faltan(lista.length);

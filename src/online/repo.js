@@ -173,6 +173,16 @@ export function escucharAcciones(c, cb) {
   });
 }
 
+// Solicitudes de mando (R7): { [uid]: token }. Solo las lee y las borra el anfitrión.
+export function escucharSolicitudes(c, cb) {
+  return escuchar(() => [['solicitudes', enSala(c, 'solicitudes')]], (_, s) => cb(s.val() ?? {}));
+}
+
+export async function borrarSolicitud(c, uid) {
+  await uidActual();
+  await remove(enSala(c, `solicitudes/${uid}`));
+}
+
 export async function borrarAccion(c, key) {
   await uidActual();
   await remove(enSala(c, `acciones/${key}`));
@@ -199,9 +209,10 @@ export async function anadirMando(c, uid) {
   await escribir(enSala(c, `meta/mandos/${uid}`), true);
 }
 
+// Lo saca de la sala y le quita el mando, si lo tenía.
 export async function expulsar(c, uid) {
   await uidActual();
-  await remove(enSala(c, `jugadores/${uid}`));
+  await Promise.all([remove(enSala(c, `jugadores/${uid}`)), remove(enSala(c, `meta/mandos/${uid}`))]);
 }
 
 export async function ponerEstado(c, estado) {
