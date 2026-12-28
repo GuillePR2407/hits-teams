@@ -147,13 +147,18 @@ export async function arrancarAnfitrion(c, repo, {
 
   // Tras un corte se vuelve a guardar la partida tal como está ahora: si la de antes sí se guardó, esta la
   // incluye. Firebase espera a tener conexión para enviarla; si se vuelve a cortar, se repite.
+  // Con una revancha en vuelo se espera otra vuelta: guardar ahora la partida vieja pisaría a la nueva, que
+  // ya está enviada. Si la revancha sale, se guarda la nueva (lleva sinGuardar); si no, la vieja.
   function reintentar(error) {
     if (reintento) return;
     avisar(alFallar, error, 'conexion');
-    reintento = setTimeout(() => {
+    const otraVuelta = () => {
       reintento = null;
-      if (!parado && g) guardar();
-    }, reintentarMs);
+      if (parado || !g) return;
+      if (revanchando) reintento = setTimeout(otraVuelta, reintentarMs);
+      else guardar();
+    };
+    reintento = setTimeout(otraVuelta, reintentarMs);
   }
 
   function ponerEstado(estado) {

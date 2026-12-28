@@ -38,13 +38,14 @@ function retrasarGuardados(repo) {
   };
 }
 
-async function arrancar(anio = juegoAnio, { repo = repoFalso(), reloj = relojFalso() } = {}) {
+async function arrancar(anio = juegoAnio, { repo = repoFalso(), reloj = relojFalso(), reintentarMs } = {}) {
   const o = {
     cargar: vi.fn(async (lista) => conAudio(lista)),
     alCambiar: vi.fn(),
     alFallar: vi.fn(),
     juegos: { anio },
     reloj,
+    ...(reintentarMs != null && { reintentarMs }),
   };
   const anfitrion = await arrancarAnfitrion(C, repo, o);
   return { repo, reloj, anfitrion, ...o };
@@ -198,5 +199,46 @@ describe('participantes', () => {
     const { anfitrion } = await arrancar({ ...juegoAnio, participantes: () => [{ id: 'x', nombre: 'X' }], crear });
     expect(await anfitrion.empezar()).toEqual({ ok: false, motivo: 'x' });
     expect(crear.mock.calls[0][0]()).toEqual([{ id: 'x', nombre: 'X' }]);
+  });
+});
+
+describe('reintentar tras un corte', () => {
+  // Un mando acaba la partida con una acción; su guardado se corta ('disconnect') y queda para reintentar.
+  const acabable = { ...juegoAnio, procesar: (g, { tipo }) => (tipo === 'acabar' ? ((g.fase = 'final'), { ok: true }) : { ok: false }) };
+  const esperarMs = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  async function cortada() {
+    const repo = repoFalso({ estado: guardada(), sala: salaEn('jugando') });
+    const x = await arrancar(acabable, { repo, reintentarMs: 20 });
+    await esperar();
+    const lenta = retrasarGuardados(repo);
+    const enCola = repo.guardarPrivadoSi;
+    let cortes = 1;
+    repo.guardarPrivadoSi = (...args) => (cortes-- > 0 ? Promise.reject(new Error('disconnect')) : enCola(...args));
+    await repo.enviar(['m1', 'acabar']);
+    await vi.waitFor(() => expect(x.alFallar).toHaveBeenCalledWith(expect.any(Error), 'conexion'));
+    return { ...x, lenta };
+  }
+
+  test('con una revancha en vuelo, el reintento no guarda la partida vieja detrás de la nueva', async () => {
+    const { repo, anfitrion, lenta } = await cortada();
+    const revancha = anfitrion.revancha();
+    await vi.waitFor(() => expect(lenta.cola).toHaveLength(1)); // la nueva, aún sin confirmar
+    await esperarMs(50); // el reintento salta mientras tanto
+    expect(lenta.cola).toHaveLength(1);
+    await lenta.soltar();
+    expect(await revancha).toEqual(LISTA);
+    await esperarMs(50); // el reintento, ya con la nueva
+    await lenta.soltar();
+    expect(repo.privados.length).toBeGreaterThan(0);
+    expect(repo.privados.every((g) => g.fase !== 'final')).toBe(true);
+    expect(repo.privados.at(-1).fase).not.toBe('final');
+    expect(repo.ultimoPublico().fase).not.toBe('final');
+  });
+
+  test('sin revancha, el reintento sí guarda la partida terminada', async () => {
+    const { repo, lenta } = await cortada();
+    await vi.waitFor(() => expect(lenta.cola).toHaveLength(1), { timeout: 500 });
+    await lenta.soltar();
+    expect(repo.privados.at(-1).fase).toBe('final');
   });
 });
