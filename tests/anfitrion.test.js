@@ -80,7 +80,7 @@ describe('empezar', () => {
     expect(pocas.repo.estados).toEqual([]);
 
     const otra = salaBase();
-    otra.meta.juego = 'opening';
+    otra.meta.juego = 'trivial'; // uno que no está en JUEGOS
     const sinJuego = await arrancar({ sala: otra });
     expect(await sinJuego.anfitrion.empezar()).toEqual({ ok: false, motivo: 'juego-desconocido' });
   });

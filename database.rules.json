@@ -80,7 +80,15 @@
               "carta": { ".validate": "newData.isNumber() || (newData.isString() && newData.val().length <= 40)" },
               // R13: el turno que quiere pasar pasarTurno (el contador de turnos de la partida).
               "turno": { ".validate": "newData.isNumber()" },
-              // Un campo nuevo de una acción (p. ej. "texto" en la fase 2) se añade aquí, con su tope.
+              // Adivina el opening: en responder, lo escrito en cada parte (hasta 80, MAX_RESPUESTA); en
+              // puntuar, si el mando la da por acertada.
+              "cancion": { ".validate": "newData.isBoolean() || (newData.isString() && newData.val().length <= 80)" },
+              "artista": { ".validate": "newData.isBoolean() || (newData.isString() && newData.val().length <= 80)" },
+              "anime": { ".validate": "newData.isBoolean() || (newData.isString() && newData.val().length <= 80)" },
+              // corregir: qué respuesta de la ronda (su índice), qué parte y si queda acertada o no.
+              "respuesta": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 === 0" },
+              "parte": { ".validate": "newData.val() === 'cancion' || newData.val() === 'artista' || newData.val() === 'anime'" },
+              "valor": { ".validate": "newData.isBoolean()" },
               "$otro": { ".validate": false }
             },
             "hora": { ".validate": "newData.val() === now" },

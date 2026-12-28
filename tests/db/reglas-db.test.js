@@ -217,6 +217,32 @@ test('datos de una acción: solo los campos previstos', async () => {
   await assertFails(enviar({ datos: { comoEquipo: 'x'.repeat(41) } }));
 });
 
+test('datos de una acción del opening', async () => {
+  await sala({ juego: 'opening' });
+  await assertSucceeds(enviar({ tipo: 'pulsar', datos: { carta: 9139 } }));
+  await assertSucceeds(enviar({ tipo: 'responder', datos: { carta: 9139, cancion: 'Gurenge', artista: '', anime: 'x'.repeat(80) } }));
+  await assertSucceeds(enviar({ tipo: 'puntuar', datos: { carta: 9139, turno: 0, cancion: true, artista: false, anime: true } }));
+  await assertSucceeds(enviar({ tipo: 'corregir', datos: { carta: 9139, respuesta: 0, parte: 'anime', valor: true } }));
+  await assertSucceeds(enviar({ tipo: 'corregir', datos: { carta: 9139, respuesta: 3, parte: 'cancion', valor: false } }));
+  await assertSucceeds(enviar({ tipo: 'corregir', datos: { carta: 9139, respuesta: 1, parte: 'artista', valor: true } }));
+  const malos = [
+    { cancion: 'x'.repeat(81) },
+    { artista: 'x'.repeat(81) },
+    { anime: 3 },
+    { cancion: { a: 1 } },
+    { respuesta: '0' },
+    { respuesta: 0.5 },
+    { respuesta: -1 },
+    { respuesta: true },
+    { parte: 'otra' },
+    { parte: true },
+    { valor: 'si' },
+    { valor: 1 },
+    { carta: 1, texto: 'x' },
+  ];
+  for (const datos of malos) await assertFails(enviar({ tipo: 'corregir', datos }));
+});
+
 test('la hora de una acción es la del servidor', async () => {
   await sala();
   await assertFails(enviar({ hora: 1 }));
@@ -227,6 +253,7 @@ test('meta solo admite los campos y valores previstos', async () => {
   const nodo = ref(como(HOST), `salas/${C}/meta`);
   const opciones = { meta: 10, musica: 'todo', epoca: '0', respuesta: 'escrita', rapido: true, rondas: 3 };
   await assertSucceeds(set(nodo, meta({ opciones })));
+  await assertSucceeds(set(nodo, meta({ juego: 'opening', opciones: { canciones: 15, modo: 'escrita', epoca: '2010s' } })));
   for (const estado of ['jugando', 'final', 'espera']) {
     await assertSucceeds(set(ref(como(HOST), `salas/${C}/meta/estado`), estado));
   }

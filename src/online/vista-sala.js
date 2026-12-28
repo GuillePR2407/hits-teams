@@ -23,6 +23,8 @@ const ERRORES = {
 const NO_EMPIEZA = {
   'pocos-equipos': 'Hacen falta al menos dos equipos con jugadores.',
   'sin-canciones': 'No hay bastantes canciones con las opciones de esta sala.',
+  'pocos-jugadores': 'Hace falta al menos un jugador en la sala.',
+  'sin-openings': 'No hay bastantes openings de esa época.',
   'ya-empezada': 'La partida ya ha empezado en otra pestaña.',
   'juego-desconocido': 'Este juego no está disponible.',
   otro: 'No se ha podido empezar la partida.',
