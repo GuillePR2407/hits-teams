@@ -18,6 +18,27 @@ const ERRORES = {
   fallo: 'No se ha podido abrir la sala. Comprueba la conexión.',
 };
 
+const NO_EMPIEZA = {
+  'pocos-equipos': 'Hacen falta al menos dos equipos con jugadores.',
+  'sin-canciones': 'No hay bastantes canciones con las opciones de esta sala.',
+  'ya-empezada': 'La partida ya ha empezado en otra pestaña.',
+  'juego-desconocido': 'Este juego no está disponible.',
+  otro: 'No se ha podido empezar la partida.',
+};
+
+// Lo que falla en el bucle del anfitrión (guardar va a la pantalla de error).
+const FALLOS = {
+  publicar: 'No se ha podido enviar la partida a los móviles. Revisa la conexión.',
+  'borrar-accion': 'No se ha podido borrar una jugada ya hecha.',
+  estado: 'No se ha podido marcar la sala como en juego.',
+  mando: 'No se ha podido dar el mando.',
+  solicitud: 'No se ha podido atender una petición de mando.',
+  expulsar: 'No se ha podido sacar al jugador.',
+  empezar: 'No se ha podido empezar la partida.',
+  aplicar: 'Una jugada ha fallado y se ha descartado.',
+  otro: 'Algo ha fallado en la sala. Revisa la conexión.',
+};
+
 // Devuelve la función que desmonta la vista (suelta las escuchas).
 export function montarSala(contenedor, { codigo: c }) {
   let montada = true;
@@ -40,6 +61,12 @@ export function montarSala(contenedor, { codigo: c }) {
       const a = ev.target.closest('[data-a]')?.dataset.a;
       if (a === 'inicio') ir('#/');
       else if (a === 'reintentar') location.reload();
+      else if (a === 'usar') {
+        pintarPantalla().catch((error) => {
+          console.error('No se ha podido recuperar la sala', error);
+          if (montada) pintarError('fallo');
+        });
+      }
     });
     contenedor.replaceChildren(app);
   }
@@ -56,20 +83,40 @@ export function montarSala(contenedor, { codigo: c }) {
       </div>`);
   }
 
+  function pintarOtraPestana() {
+    pararAnfitrion?.();
+    pintar('sala-mensaje', `
+      <h1 class="headline-large">Esta sala está abierta en otra pestaña</h1>
+      <p class="nota">Solo una pantalla puede llevar la partida.</p>
+      <div class="acciones">
+        <md-filled-button data-a="usar">Usar esta pestaña</md-filled-button>
+        <md-filled-tonal-button data-a="inicio">Volver al inicio</md-filled-tonal-button>
+      </div>`);
+  }
+
+  // La pantalla lleva el bucle del anfitrión (uno por visita, o al recuperar la sala de otra pestaña).
   async function pintarPantalla() {
+    pararAnfitrion?.();
+    let anfitrion = null;
+    let avisar = () => {};
     let enJuego = false;
     // La pantalla de la partida llega en la Task 10.
     const mostrarPartida = () => {
-      if (enJuego || !montada) return;
+      if (enJuego || !montada || conError) return;
       enJuego = true;
       pintar('sala-mensaje', '<h1 class="headline-large">Partida en marcha</h1><p class="nota">La pantalla de la partida llega en la Task 10.</p>');
+      avisar = crearAviso(contenedor);
     };
-    let anfitrion = null;
+    const alFallar = (_error, que) => {
+      if (que === 'guardar') pintarError('fallo'); // sin poder guardar, una recarga perdería la partida
+      else avisar(FALLOS[que] ?? FALLOS.otro);
+    };
     cambiarVista(() => montarEsperaPantalla(contenedor, c, {
       alEmpezar: async () => {
         if (!anfitrion) return avisar('Un momento, la sala aún se está preparando.');
         try {
-          if (!(await anfitrion.empezar())) avisar('No hay bastantes canciones con las opciones de esta sala.');
+          const { ok, motivo } = await anfitrion.empezar();
+          if (!ok) avisar(NO_EMPIEZA[motivo] ?? NO_EMPIEZA.otro);
         } catch (error) {
           console.error('No se ha podido empezar', error);
           avisar('No se pudieron cargar las canciones. Revisad la conexión y probad otra vez.');
@@ -77,8 +124,8 @@ export function montarSala(contenedor, { codigo: c }) {
       },
       alFallar: () => pintarError('fallo'),
     }));
-    const avisar = crearAviso(contenedor); // después de montar la vista, que vacía el contenedor
-    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar: mostrarPartida });
+    avisar = crearAviso(contenedor); // después de montar la vista, que vacía el contenedor
+    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar: mostrarPartida, alFallar, alOtraPestana: pintarOtraPestana });
     if (!montada || conError) return anfitrion.parar();
     pararAnfitrion = anfitrion.parar;
     if (anfitrion.g()) mostrarPartida(); // recargada con la partida empezada

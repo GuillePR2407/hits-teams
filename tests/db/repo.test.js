@@ -150,6 +150,12 @@ describe('repo', () => {
     const { tokenMando } = await anfitrion.leerPrivado(codigo);
     await anfitrion.guardarPrivado(codigo, { ronda: 1 });
     expect(await anfitrion.leerPrivado(codigo)).toEqual({ estado: { ronda: 1 }, tokenMando });
+    const guardada = hasta((cb) => anfitrion.escucharPrivado(codigo, cb), (e) => e?.ronda === 2);
+    await anfitrion.guardarPrivado(codigo, { ronda: 2, sesion: 's' });
+    expect(await guardada).toEqual({ ronda: 2, sesion: 's' });
+    // un jugador no puede escucharla
+    const error = await new Promise((ok) => ana.repo.escucharPrivado(codigo, () => {}, ok));
+    expect(error).toBeInstanceOf(Error);
     await anfitrion.ponerEstado(codigo, 'jugando');
     await anfitrion.anadirMando(codigo, ana.uid);
     expect(await anfitrion.leerMeta(codigo)).toMatchObject({ estado: 'jugando', mandos: { [ana.uid]: true } });

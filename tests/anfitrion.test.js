@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { arrancarAnfitrion } from '../src/online/anfitrion.js';
+import { juegoAnio } from '../src/online/juegos/anio.js';
 import { aPublico, crearPartida } from '../src/online/partida-anio.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
 
@@ -7,9 +8,11 @@ const C = 'ABCD';
 const TOKEN = 'token-del-mando';
 const opciones = { meta: 5, musica: 'todo', epoca: '0' };
 const conAudio = (lista) => lista.map((c) => ({ ...c, audio: `a${c.id}` }));
+const clon = (x) => (x == null ? x : structuredClone(x));
+const LISTA = { ok: true };
 
 const salaBase = () => ({
-  meta: { anfitrion: 'host', mandos: { m1: true }, opciones, estado: 'espera' },
+  meta: { anfitrion: 'host', mandos: { m1: true }, juego: 'anio', opciones, estado: 'espera' },
   equipos: { ea: { nombre: 'Azules' }, eb: { nombre: 'Rojos' }, ev: { nombre: 'Amarillos' } },
   jugadores: {
     u1: { nombre: 'Ana', equipo: 'ea', conectado: true },
@@ -21,76 +24,136 @@ const salaBase = () => ({
   publico: null,
 });
 
-// Repositorio en memoria con las funciones de repo.js que usa el anfitrión. Como Firebase, avisa a las
-// escuchas en cuanto se escribe, también dentro del propio bucle.
-function repoFalso({ estado = null, sala = salaBase() } = {}) {
-  const cbs = {};
+// Repositorio en memoria con las funciones de repo.js que usa el anfitrión. Como Firebase, avisa a
+// todas las escuchas en cuanto se escribe, también dentro del propio bucle. Varios bucles pueden
+// compartirlo (varias pestañas).
+// salaTarde: escucharSala avisa la primera vez más tarde, como en Firebase (espera a todos los hijos).
+function repoFalso({ estado = null, sala = salaBase(), salaTarde = false } = {}) {
+  const oyentes = { sala: new Set(), acciones: new Set(), solicitudes: new Set(), privado: new Set() };
+  const valor = {
+    sala: () => clon(r.sala),
+    acciones: () => [...r.acciones],
+    solicitudes: () => ({ ...r.solicitudes }),
+    privado: () => clon(r.estado),
+  };
+  const avisar = (tipo) => [...oyentes[tipo]].forEach((cb) => cb(valor[tipo]()));
+  const escuchar = (tipo) => (_, cb) => {
+    oyentes[tipo].add(cb);
+    if (tipo === 'sala' && salaTarde) setTimeout(() => oyentes.sala.has(cb) && cb(valor.sala()));
+    else cb(valor[tipo]());
+    return () => oyentes[tipo].delete(cb);
+  };
+  const falla = (nombre) => {
+    if (r.fallar.has(nombre)) throw new Error(`falla ${nombre}`);
+  };
   let n = 0;
   const r = {
-    sala, acciones: [], solicitudes: {},
-    publicados: [], privados: [], mandos: [], expulsados: [], estados: [], borradas: [], solicitudesBorradas: [],
-    leerPrivado: async () => ({ estado: estado && structuredClone(estado), tokenMando: TOKEN }),
-    escucharSala: (_, cb) => { cbs.sala = cb; cb(structuredClone(r.sala)); return () => { cbs.sala = null; }; },
-    escucharAcciones: (_, cb) => { cbs.acciones = cb; cb([...r.acciones]); return () => { cbs.acciones = null; }; },
-    escucharSolicitudes: (_, cb) => { cbs.solicitudes = cb; cb({ ...r.solicitudes }); return () => { cbs.solicitudes = null; }; },
-    publicar: async (_, p) => { r.publicados.push(structuredClone(p)); },
-    guardarPrivado: async (_, g) => { r.privados.push(structuredClone(g)); },
-    ponerEstado: async (_, e) => { r.estados.push(e); },
+    sala, estado: clon(estado), acciones: [], solicitudes: {}, fallar: new Set(),
+    orden: [], publicados: [], privados: [], mandos: [], expulsados: [], estados: [], borradas: [], solicitudesBorradas: [],
+    leerPrivado: async () => ({ estado: clon(r.estado), tokenMando: TOKEN }),
+    escucharSala: escuchar('sala'),
+    escucharAcciones: escuchar('acciones'),
+    escucharSolicitudes: escuchar('solicitudes'),
+    escucharPrivado: escuchar('privado'),
+    guardarPrivado: async (_, g) => {
+      falla('guardarPrivado');
+      r.orden.push('privado');
+      r.privados.push(clon(g));
+      r.estado = clon(g);
+      avisar('privado');
+    },
+    publicar: async (_, p) => {
+      falla('publicar');
+      r.orden.push('publico');
+      r.publicados.push(clon(p));
+      r.sala.publico = clon(p);
+      avisar('sala');
+    },
+    ponerEstado: async (_, e) => {
+      r.orden.push('estado');
+      r.estados.push(e);
+      r.sala.meta.estado = e;
+      avisar('sala');
+    },
     anadirMando: async (_, uid) => { r.mandos.push(uid); },
-    expulsar: async (_, uid) => { r.expulsados.push(uid); r.cambiarSala((s) => { delete s.jugadores[uid]; }); },
+    expulsar: async (_, uid) => {
+      r.expulsados.push(uid);
+      r.cambiarSala((s) => {
+        delete s.jugadores[uid];
+        delete s.meta.mandos?.[uid];
+      });
+    },
     borrarAccion: async (_, key) => {
+      r.orden.push('borrar');
       r.borradas.push(key);
       r.acciones = r.acciones.filter((a) => a.key !== key);
-      cbs.acciones?.([...r.acciones]);
+      avisar('acciones');
     },
     borrarSolicitud: async (_, uid) => {
       r.solicitudesBorradas.push(uid);
       delete r.solicitudes[uid];
-      cbs.solicitudes?.({ ...r.solicitudes });
+      avisar('solicitudes');
     },
     // Lo que harían los móviles
     enviar(...lista) {
       for (const [uid, tipo, datos = {}] of lista) r.acciones.push({ key: `k${String(n++).padStart(3, '0')}`, uid, tipo, datos });
-      cbs.acciones?.([...r.acciones]);
+      avisar('acciones');
     },
     cambiarSala(cambio) {
       cambio(r.sala);
-      cbs.sala?.(structuredClone(r.sala));
+      avisar('sala');
     },
     pedirMando(uid, token) {
       r.solicitudes[uid] = token;
-      cbs.solicitudes?.({ ...r.solicitudes });
+      avisar('solicitudes');
     },
-    escuchando: () => Object.values(cbs).some(Boolean),
+    escuchando: () => Object.values(oyentes).some((s) => s.size > 0),
     ultimoPublico: () => r.publicados.at(-1),
   };
   return r;
 }
 
-async function arrancar(opts) {
-  const repo = repoFalso(opts);
-  const cargar = vi.fn(async (lista) => conAudio(lista));
-  const alCambiar = vi.fn();
-  const anfitrion = await arrancarAnfitrion(C, repo, { alCambiar, cargar });
-  return { repo, anfitrion, cargar, alCambiar };
+const opcionesBucle = (extra = {}) => ({
+  cargar: vi.fn(async (lista) => conAudio(lista)),
+  alCambiar: vi.fn(),
+  alFallar: vi.fn(),
+  alOtraPestana: vi.fn(),
+  ...extra,
+});
+
+async function arrancar(opts, extra) {
+  const repo = opts?.repo ?? repoFalso(opts);
+  const o = opcionesBucle(extra);
+  const anfitrion = await arrancarAnfitrion(C, repo, o);
+  return { repo, anfitrion, ...o };
 }
 
-async function empezada(opts) {
-  const x = await arrancar(opts);
-  expect(await x.anfitrion.empezar()).toBe(true);
+async function empezada(opts, extra) {
+  const x = await arrancar(opts, extra);
+  expect(await x.anfitrion.empezar()).toEqual(LISTA);
   return x;
 }
 
+const partidaGuardada = (cambios = {}) => {
+  const g = crearPartida([{ id: 'ea', nombre: 'Azules' }, { id: 'eb', nombre: 'Rojos' }], { meta: 5 }, conAudio(CANCIONES));
+  return Object.assign(g, { rechazados: [], sesion: 'antes-de-recargar' }, cambios);
+};
+const sinFirma = ({ procesadas: _p, sesion: _s, ...g }) => g;
+const esperar = () => new Promise((ok) => setTimeout(ok));
+
 describe('empezar', () => {
-  test('crea la partida con todas las canciones del filtro, publica, guarda y pone la sala en juego', async () => {
+  test('crea la partida con todas las canciones del filtro, la guarda, la publica y pone la sala en juego', async () => {
     const { repo, anfitrion, cargar, alCambiar } = await empezada();
     const g = anfitrion.g();
     expect(cargar).toHaveBeenCalledTimes(1);
     expect(cargar.mock.calls[0][0]).toHaveLength(CANCIONES.length); // musica 'todo', epoca 0
     expect(g.mazo.length + g.equipos.length + 1).toBe(CANCIONES.length);
-    expect(repo.ultimoPublico()).toEqual(structuredClone(aPublico(g)));
-    expect(repo.privados.at(-1)).toEqual({ ...structuredClone(g), procesadas: [] });
+    expect(repo.ultimoPublico()).toEqual(clon(aPublico(g)));
+    expect(sinFirma(repo.privados.at(-1))).toEqual(clon(g));
+    expect(repo.privados.at(-1).procesadas).toEqual([]);
     expect(repo.estados).toEqual(['jugando']);
+    // la sala se marca antes de guardar, y lo privado va antes que lo público
+    expect(repo.orden.slice(0, 3)).toEqual(['estado', 'privado', 'publico']);
     expect(alCambiar).toHaveBeenCalledWith(g);
   });
 
@@ -103,28 +166,31 @@ describe('empezar', () => {
     const sala = salaBase();
     sala.meta.opciones = { meta: 5, musica: 'es', epoca: '2000' };
     const { cargar } = await empezada({ sala });
-    const esperadas = CANCIONES.filter((c) => c.lang === 'es' && c.year >= 2000);
-    expect(cargar.mock.calls[0][0]).toEqual(esperadas);
+    expect(cargar.mock.calls[0][0]).toEqual(CANCIONES.filter((c) => c.lang === 'es' && c.year >= 2000));
   });
 
-  test('sin dos equipos con jugadores o sin canciones suficientes no empieza', async () => {
+  test('dice por qué no empieza: pocos equipos, pocas canciones o un juego que no existe', async () => {
     const sala = salaBase();
     delete sala.jugadores.u3;
     const solo = await arrancar({ sala });
-    expect(await solo.anfitrion.empezar()).toBe(false);
+    expect(await solo.anfitrion.empezar()).toEqual({ ok: false, motivo: 'pocos-equipos' });
     expect(solo.cargar).not.toHaveBeenCalled();
 
     const pocas = await arrancar();
     pocas.cargar.mockResolvedValueOnce(conAudio(CANCIONES.slice(0, 19))); // hacen falta 2 × 5 + 10
-    expect(await pocas.anfitrion.empezar()).toBe(false);
+    expect(await pocas.anfitrion.empezar()).toEqual({ ok: false, motivo: 'sin-canciones' });
     expect(pocas.anfitrion.g()).toBeNull();
     expect(pocas.repo.estados).toEqual([]);
+
+    const otra = salaBase();
+    otra.meta.juego = 'opening';
+    const sinJuego = await arrancar({ sala: otra });
+    expect(await sinJuego.anfitrion.empezar()).toEqual({ ok: false, motivo: 'juego-desconocido' });
   });
 
   test('pulsar dos veces mientras carga hace una sola carga', async () => {
     const { anfitrion, cargar } = await arrancar();
-    const [a, b] = await Promise.all([anfitrion.empezar(), anfitrion.empezar()]);
-    expect([a, b]).toEqual([true, true]);
+    expect(await Promise.all([anfitrion.empezar(), anfitrion.empezar()])).toEqual([LISTA, LISTA]);
     expect(cargar).toHaveBeenCalledTimes(1);
   });
 
@@ -136,6 +202,13 @@ describe('empezar', () => {
     repo.enviar(['m1', 'empezar']);
     await vi.waitFor(() => expect(anfitrion.g()).not.toBeNull());
     expect(repo.estados).toEqual(['jugando']);
+  });
+
+  test('el juego llega por meta.juego: el bucle usa el adaptador que se le da', async () => {
+    const crear = vi.fn(juegoAnio.crear);
+    const { anfitrion } = await empezada(undefined, { juegos: { anio: { ...juegoAnio, crear } } });
+    expect(crear).toHaveBeenCalledTimes(1);
+    expect(anfitrion.g().equipos).toHaveLength(2);
   });
 });
 
@@ -152,6 +225,8 @@ describe('acciones', () => {
     expect(repo.publicados).toHaveLength(publicadas + 1);
     expect(repo.ultimoPublico().pos).toBe(0);
     expect(repo.privados.at(-1).procesadas).toEqual(['k000', 'k001']);
+    // se borran después de guardar
+    expect(repo.orden.slice(-4)).toEqual(['privado', 'publico', 'borrar', 'borrar']);
   });
 
   test('si una acción del lote cambia la sala, el lote se sigue en orden y se guarda una sola vez', async () => {
@@ -206,23 +281,68 @@ describe('acciones', () => {
   });
 });
 
+describe('fallos', () => {
+  test('una acción que lanza un error se descarta, se avisa y el lote sigue y se borra entero', async () => {
+    const procesar = (g, accion, ctx) => {
+      if (accion.tipo === 'bomba') throw new Error('bomba');
+      return juegoAnio.procesar(g, accion, ctx);
+    };
+    const { repo, anfitrion, alFallar } = await empezada(undefined, { juegos: { anio: { ...juegoAnio, procesar } } });
+    repo.enviar(['u1', 'bomba'], ['u1', 'confirmar', { pos: 0 }]);
+    expect(anfitrion.g().fase).toBe('retos');
+    expect(repo.borradas).toEqual(['k000', 'k001']);
+    expect(repo.privados.at(-1).procesadas).toEqual(['k000', 'k001']);
+    expect(alFallar).toHaveBeenCalledWith(expect.any(Error), 'aplicar');
+  });
+
+  test('si alCambiar falla, empezar sigue bien y las acciones se guardan y se borran', async () => {
+    const alCambiar = vi.fn(() => { throw new Error('repintar'); });
+    const { repo, anfitrion } = await empezada(undefined, { alCambiar });
+    repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    repo.enviar(['u3', 'retar', { pos: 1 }]);
+    expect(anfitrion.g().retos).toEqual([{ equipo: 1, pos: 1 }]);
+    expect(repo.borradas).toEqual(['k000', 'k001']);
+    expect(repo.privados.at(-1).procesadas).toEqual(['k001']);
+    expect(alCambiar).toHaveBeenCalledTimes(3);
+  });
+
+  test('una escritura rechazada se avisa con lo que fallaba', async () => {
+    const { repo, anfitrion, alFallar } = await empezada();
+    repo.fallar.add('publicar');
+    repo.fallar.add('guardarPrivado');
+    repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    await esperar();
+    expect(alFallar).toHaveBeenCalledWith(expect.any(Error), 'publicar');
+    expect(alFallar).toHaveBeenCalledWith(expect.any(Error), 'guardar');
+    expect(anfitrion.g().fase).toBe('retos');
+  });
+});
+
 describe('recuperación', () => {
   test('con una partida guardada en fase retos sigue donde estaba sin llamar a empezar', async () => {
-    const g = crearPartida([{ id: 'ea', nombre: 'Azules' }, { id: 'eb', nombre: 'Rojos' }], { meta: 5 }, conAudio(CANCIONES));
-    g.expulsados = [];
-    g.rechazados = [];
-    g.fase = 'retos';
-    g.pos = 0;
-    const { repo, anfitrion, cargar } = await arrancar({ estado: g });
+    const estado = partidaGuardada({ fase: 'retos', pos: 0 });
+    const { repo, anfitrion, cargar } = await arrancar({ estado });
     expect(anfitrion.g().fase).toBe('retos');
     expect(anfitrion.g().procesadas).toBeUndefined();
+    expect(anfitrion.g().sesion).toBeUndefined();
     expect(cargar).not.toHaveBeenCalled();
-    expect(repo.ultimoPublico()).toEqual(structuredClone(aPublico(anfitrion.g())));
+    expect(repo.ultimoPublico()).toEqual(clon(aPublico(anfitrion.g())));
     // y sigue atendiendo acciones
     repo.enviar(['u3', 'retar', { pos: 1 }]);
     expect(anfitrion.g().retos).toEqual([{ equipo: 1, pos: 1 }]);
-    expect(await anfitrion.empezar()).toBe(true);
-    expect(repo.estados).toEqual([]);
+    expect(await anfitrion.empezar()).toEqual(LISTA);
+  });
+
+  test('si se recargó antes de marcar la sala, la sala pasa a jugando una sola vez', async () => {
+    const { repo } = await arrancar({ estado: partidaGuardada() });
+    expect(repo.estados).toEqual(['jugando']);
+    repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    expect(repo.estados).toEqual(['jugando']);
+
+    const sala = salaBase();
+    sala.meta.estado = 'jugando';
+    const yaMarcada = await arrancar({ estado: partidaGuardada(), sala });
+    expect(yaMarcada.repo.estados).toEqual([]);
   });
 
   test('las acciones ya aplicadas antes de recargar se borran sin aplicarlas otra vez', async () => {
@@ -234,10 +354,84 @@ describe('recuperación', () => {
     // Se recarga antes de que se borre: la acción sigue en la sala.
     const repo = repoFalso({ estado: guardada });
     repo.enviar(['u1', 'saltar'], ['u1', 'confirmar', { pos: 0 }]);
-    const anfitrion = await arrancarAnfitrion(C, repo, { cargar: vi.fn() });
+    const { anfitrion } = await arrancar({ repo });
     expect(repo.borradas).toEqual(['k000', 'k001']);
     expect(anfitrion.g().equipos[0].fichas).toBe(1);
     expect(anfitrion.g().fase).toBe('retos'); // la nueva sí se aplica
+  });
+});
+
+describe('varias pestañas', () => {
+  test('si otra pestaña empieza la partida, esta se para y su Empezar no la borra', async () => {
+    const a = await arrancar();
+    const b = await arrancar({ repo: a.repo });
+    expect(await a.anfitrion.empezar()).toEqual(LISTA);
+    expect(b.alOtraPestana).toHaveBeenCalledTimes(1);
+    expect(a.alOtraPestana).not.toHaveBeenCalled();
+    const guardada = clon(a.repo.estado);
+    const privados = a.repo.privados.length;
+    expect(await b.anfitrion.empezar()).toEqual({ ok: false, motivo: 'ya-empezada' });
+    expect(b.cargar).not.toHaveBeenCalled();
+    expect(a.repo.estado).toEqual(guardada);
+    expect(a.repo.privados).toHaveLength(privados);
+    // y las acciones las aplica una sola pestaña
+    a.repo.enviar(['u1', 'saltar']);
+    expect(a.anfitrion.g().equipos[0].fichas).toBe(1);
+    expect(a.repo.privados).toHaveLength(privados + 1);
+  });
+
+  test('una pestaña que no se ha enterado adopta la partida en vez de barajar otra', async () => {
+    const repo = repoFalso();
+    const { anfitrion, cargar } = await arrancar({ repo });
+    // Otra pestaña la empezó y este bucle aún no ha visto su privado.
+    const otra = partidaGuardada({ sesion: 'otra', procesadas: [] });
+    repo.estado = otra;
+    repo.cambiarSala((s) => { s.publico = aPublico(otra); s.meta.estado = 'jugando'; });
+    expect(await anfitrion.empezar()).toEqual(LISTA);
+    expect(cargar).not.toHaveBeenCalled();
+    expect(anfitrion.g()).toEqual(sinFirma(otra));
+    expect(repo.estado.sesion).not.toBe('otra'); // ahora la lleva esta
+  });
+
+  test('si otra pestaña la empieza mientras esta carga canciones, se adopta la suya', async () => {
+    const repo = repoFalso();
+    const otra = partidaGuardada({ sesion: 'otra', procesadas: [] });
+    const cargar = vi.fn(async (lista) => {
+      repo.estado = otra; // sin que llegue el aviso de privado
+      repo.cambiarSala((s) => { s.publico = aPublico(otra); s.meta.estado = 'jugando'; });
+      return conAudio(lista);
+    });
+    const { anfitrion } = await arrancar({ repo }, { cargar });
+    expect(await anfitrion.empezar()).toEqual(LISTA);
+    expect(anfitrion.g()).toEqual(sinFirma(otra));
+  });
+
+  test('al recargar, lo guardado antes con otra firma no hace creer que hay otra pestaña', async () => {
+    const { repo, anfitrion, alOtraPestana } = await arrancar({ estado: partidaGuardada({ fase: 'retos', pos: 0 }), salaTarde: true });
+    await vi.waitFor(() => expect(repo.publicados).toHaveLength(1));
+    expect(alOtraPestana).not.toHaveBeenCalled();
+    repo.enviar(['u3', 'retar', { pos: 1 }]);
+    expect(anfitrion.g().retos).toEqual([{ equipo: 1, pos: 1 }]);
+  });
+
+  test('abrir otra pestaña se queda la sala; "Usar esta pestaña" la recupera', async () => {
+    const a = await empezada();
+    a.repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    const b = await arrancar({ repo: a.repo });
+    expect(b.anfitrion.g().fase).toBe('retos');
+    expect(a.alOtraPestana).toHaveBeenCalledTimes(1);
+    expect(b.alOtraPestana).not.toHaveBeenCalled();
+    a.repo.enviar(['u3', 'retar', { pos: 1 }]);
+    expect(b.anfitrion.g().retos).toEqual([{ equipo: 1, pos: 1 }]);
+    expect(a.anfitrion.g().retos).toEqual([]); // la parada ya no aplica nada
+
+    // "Usar esta pestaña": un bucle nuevo en la primera
+    const otraVez = await arrancar({ repo: a.repo });
+    expect(otraVez.anfitrion.g().retos).toEqual([{ equipo: 1, pos: 1 }]);
+    expect(b.alOtraPestana).toHaveBeenCalledTimes(1);
+    a.repo.enviar(['u1', 'pasarTurno']); // no es de jugador: no cambia nada, pero lo borra el bucle nuevo
+    expect(a.repo.acciones).toEqual([]);
+    expect(otraVez.repo.estado.sesion).toBe(a.repo.privados.at(-1).sesion);
   });
 });
 
@@ -261,7 +455,7 @@ describe('mando', () => {
   test('las solicitudes que había al arrancar también se atienden', async () => {
     const repo = repoFalso();
     repo.solicitudes.u2 = TOKEN;
-    await arrancarAnfitrion(C, repo, { cargar: vi.fn() });
+    await arrancar({ repo });
     expect(repo.mandos).toEqual(['u2']);
     expect(repo.solicitudes).toEqual({});
   });
@@ -308,43 +502,26 @@ describe('equipos que llegan tarde', () => {
 });
 
 describe('expulsar', () => {
-  test('un mando expulsa: se saca de la sala y sus acciones se ignoran aunque vuelva a escribir su nodo', async () => {
+  test('un mando expulsa: sale de la sala; si vuelve a entrar es un jugador más', async () => {
     const { repo, anfitrion } = await empezada();
     repo.enviar(['m1', 'expulsar', { uid: 'u3' }]);
     expect(repo.expulsados).toEqual(['u3']);
-    expect(repo.ultimoPublico().expulsados).toEqual(['u3']);
-    expect(repo.privados.at(-1).expulsados).toEqual(['u3']);
+    expect(repo.sala.jugadores.u3).toBeUndefined();
+    repo.enviar(['u1', 'confirmar', { pos: 0 }], ['u3', 'retar', { pos: 1 }]);
+    expect(anfitrion.g().retos).toEqual([]); // fuera de la sala no juega
 
     repo.cambiarSala((s) => { s.jugadores.u3 = { nombre: 'Eva', equipo: 'eb', conectado: true }; });
-    repo.enviar(['u1', 'confirmar', { pos: 0 }]);
     repo.enviar(['u3', 'retar', { pos: 1 }]);
-    expect(anfitrion.g().retos).toEqual([]);
-    expect(repo.acciones).toEqual([]);
-    // tampoco consigue el mando con el token
-    repo.pedirMando('u3', TOKEN);
-    expect(repo.mandos).toEqual([]);
+    expect(anfitrion.g().retos).toEqual([{ equipo: 1, pos: 1 }]);
   });
 
-  test('un mando expulsado ya no manda, aunque su mando tarde en desaparecer de meta', async () => {
+  test('un mando expulsado pierde el mando', async () => {
     const { repo, anfitrion } = await empezada();
     anfitrion.accionLocal('expulsar', { uid: 'm1' });
+    expect(repo.sala.meta.mandos.m1).toBeUndefined();
     repo.cambiarSala((s) => { s.jugadores.m1 = { nombre: 'Mando', conectado: true }; });
-    expect(repo.sala.meta.mandos.m1).toBe(true); // el repo falso no lo quita de meta
     repo.enviar(['m1', 'pasarTurno']);
     expect(anfitrion.g().turno).toBe(0);
-  });
-
-  test('un expulsado no cuenta como jugador: su equipo no entra al empezar', async () => {
-    const { repo, anfitrion } = await arrancar();
-    repo.cambiarSala((s) => {
-      s.equipos.ec = { nombre: 'Otro' };
-      s.jugadores.u5 = { nombre: 'Max', equipo: 'ec', conectado: true };
-    });
-    anfitrion.accionLocal('expulsar', { uid: 'u5' });
-    repo.cambiarSala((s) => { s.jugadores.u5 = { nombre: 'Max', equipo: 'ec', conectado: true }; });
-    await anfitrion.empezar();
-    expect(anfitrion.g().equipos.map((e) => e.id)).toEqual(['ea', 'eb']);
-    expect(anfitrion.g().expulsados).toEqual(['u5']);
   });
 
   test('un jugador sin mando no puede expulsar, y nadie expulsa al anfitrión', async () => {
@@ -352,16 +529,6 @@ describe('expulsar', () => {
     repo.enviar(['u1', 'expulsar', { uid: 'u3' }], ['m1', 'expulsar', { uid: 'host' }]);
     expect(repo.expulsados).toEqual([]);
     expect(repo.borradas).toEqual(['k000', 'k001']);
-  });
-
-  test('la lista de expulsados se recupera al recargar', async () => {
-    const primera = await empezada();
-    primera.repo.enviar(['m1', 'expulsar', { uid: 'u3' }]);
-    const repo = repoFalso({ estado: primera.repo.privados.at(-1) });
-    await arrancarAnfitrion(C, repo, { cargar: vi.fn() });
-    repo.enviar(['u3', 'retar', { pos: 1 }]);
-    expect(repo.borradas).toEqual(['k000']);
-    expect(repo.publicados).toHaveLength(1); // solo la de recuperar
   });
 });
 

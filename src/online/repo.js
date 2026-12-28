@@ -1,4 +1,6 @@
 // Todo el acceso a Firebase. Los permisos están en database.rules.json.
+// Cada función que escribe espera a la sesión una sola vez y después escribe: así las escrituras salen
+// en el orden en que se llaman, y anfitrion.js cuenta con ello. Si se cambia, hay que mantenerlo.
 import {
   get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update,
 } from 'firebase/database';
@@ -194,6 +196,14 @@ export async function publicar(c, publico) {
 
 export async function guardarPrivado(c, g) {
   await escribir(nodo(`privado/${c}/estado`), JSON.stringify(g));
+}
+
+// La partida guardada, cada vez que cambia (para ver si otra pestaña lleva la sala).
+export function escucharPrivado(c, cb, alFallar) {
+  return escuchar(() => [['estado', nodo(`privado/${c}/estado`)]], (_, s) => {
+    const valor = s.val();
+    cb(valor ? JSON.parse(valor) : null);
+  }, alFallar);
 }
 
 export async function leerPrivado(c) {

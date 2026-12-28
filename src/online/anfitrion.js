@@ -1,23 +1,30 @@
 // Bucle del anfitrión: la pantalla de sala es la única que cambia la partida. Los móviles dejan
 // acciones; aquí se aplican una a una en orden, se borran y se publica el resultado. La partida
 // completa se guarda en privado para seguir donde estaba si se recarga la pantalla.
-import * as R from '../juego-anio/reglas.js';
-import { CANCIONES } from '../juego-anio/canciones.js';
-import { cargarCanciones, filtrarCanciones } from '../juego-anio/musica.js';
-import { aPublico, crearPartida, procesarAccion } from './partida-anio.js';
+//
+// El juego concreto (reglas, canciones, qué se publica) lo pone un adaptador de juegos/, según meta.juego.
+//
+// Orden de escritura: cada función de escritura de repo.js espera a la sesión exactamente una vez
+// antes de escribir, así que las escrituras salen hacia Firebase en el mismo orden en que se llaman.
+// Todo lo que sigue cuenta con ello: privado, luego publico, luego borrar las acciones.
+import { JUEGOS } from './juegos/index.js';
 import { equiposDesdeSala, esMando } from './sala.js';
 
-const fallo = (que) => (error) => console.error(`No se ha podido ${que}`, error);
+const LISTA = { ok: true };
+const no = (motivo) => ({ ok: false, motivo });
 
-// `repo` se inyecta (repo.js o uno falso en las pruebas).
-export async function arrancarAnfitrion(c, repo, { alCambiar = () => {}, cargar = cargarCanciones } = {}) {
+// `repo` se inyecta (repo.js o uno falso en las pruebas); `cargar`, para no ir a iTunes en las pruebas.
+// alFallar(error, que): una escritura o una acción ha fallado. alOtraPestana(): otra pestaña lleva la sala.
+export async function arrancarAnfitrion(c, repo, {
+  alCambiar = () => {}, alFallar = () => {}, alOtraPestana = () => {}, cargar, juegos = JUEGOS,
+} = {}) {
+  // Cada bucle firma lo que guarda: si aparece otra firma, es que otra pestaña lleva la sala.
+  const sesion = crypto.randomUUID();
   const { estado, tokenMando } = await repo.leerPrivado(c);
-  // `procesadas`: las acciones del último lote guardado. Si se recargó antes de borrarlas, ya están aplicadas.
-  const { procesadas = [], ...recuperada } = estado ?? {};
-  let g = estado ? recuperada : null;
-  const yaAplicadas = new Set(procesadas);
-  // Las reglas no impiden que un expulsado vuelva a escribir su nodo: se le ignora aquí.
-  const expulsados = new Set(g?.expulsados ?? []);
+  let g = null;
+  let yaAplicadas = new Set();
+  let porReclamar = false; // partida adoptada: hay que guardarla con la firma de este bucle
+  let esperandoEco = false; // hasta ver la propia firma, lo guardado es de antes de recargar
   const vistas = new Set(); // acciones ya atendidas: hasta que se borran, siguen llegando
   const concedidos = new Set(); // mandos ya dados en esta visita
   const locales = []; // acciones de la propia pantalla
@@ -25,93 +32,144 @@ export async function arrancarAnfitrion(c, repo, { alCambiar = () => {}, cargar 
   let acciones = [];
   let solicitudes = {};
   let empezando = null;
+  let estadoPuesto = false;
   let parado = false;
 
+  const avisar = (f, ...args) => {
+    try {
+      f(...args);
+    } catch (error) {
+      console.error('Falló un aviso del anfitrión', error);
+    }
+  };
+  const fallo = (que) => (error) => {
+    console.error(`El anfitrión no ha podido: ${que}`, error);
+    if (!parado) avisar(alFallar, error, que);
+  };
+  const cambiado = () => avisar(alCambiar, g);
+  const juego = () => juegos[sala?.meta?.juego];
+
+  // `procesadas`: las acciones del último lote guardado. Si se recargó antes de borrarlas, ya están aplicadas.
+  function adoptar(guardado) {
+    const { procesadas = [], sesion: _firma, ...partida } = guardado;
+    g = partida;
+    g.rechazados ??= [];
+    yaAplicadas = new Set(procesadas);
+    porReclamar = true;
+    esperandoEco = true;
+  }
+  if (estado) adoptar(estado);
+
   /* ---------- quién es quién ---------- */
-  const jugadores = () => Object.fromEntries(Object.entries(sala.jugadores ?? {}).filter(([uid]) => !expulsados.has(uid)));
   // Un equipo que ya no está en `equipos` no vale: ese jugador no tiene equipo.
   const equipoDe = (uid) => {
-    const id = jugadores()[uid]?.equipo;
+    const id = sala.jugadores?.[uid]?.equipo;
     return id && Object.hasOwn(sala.equipos ?? {}, id) ? id : null;
   };
   // En el orden de la sala de espera (por nombre), así los colores no cambian al empezar.
-  const equiposConJugadores = () => equiposDesdeSala(sala.equipos, jugadores())
+  const equiposConJugadores = () => equiposDesdeSala(sala.equipos, sala.jugadores)
     .filter((e) => e.jugadores.length > 0)
     .map(({ id, nombre }) => ({ id, nombre }));
 
   /* ---------- guardar ---------- */
-  // En este orden: si se recarga a medias, lo guardado ya incluye lo que aún no se ha borrado.
+  // Primero lo privado: los móviles no ven nunca un estado que luego no esté guardado.
   function guardar(lote = []) {
-    repo.publicar(c, aPublico(g)).catch(fallo('publicar la partida'));
-    repo.guardarPrivado(c, { ...g, procesadas: lote }).catch(fallo('guardar la partida'));
+    repo.guardarPrivado(c, { ...g, procesadas: lote, sesion }).catch(fallo('guardar'));
+    repo.publicar(c, { ...juego().aPublico(g), rechazados: g.rechazados }).catch(fallo('publicar'));
+  }
+
+  // Si se recargó entre guardar la partida y marcar la sala, la sala sigue en espera.
+  function ajustarEstado() {
+    if (!g || estadoPuesto || juego().terminada(g) || sala.meta.estado === 'jugando') return;
+    estadoPuesto = true;
+    repo.ponerEstado(c, 'jugando').catch(fallo('estado'));
   }
 
   /* ---------- lo que cambia la partida ---------- */
-  // Equipos que aparecen con la partida empezada: van al final. Si no quedan cartas para uno más,
-  // va a `rechazados` (es público) para que sus jugadores sepan por qué no entran.
+  // Equipos que aparecen con la partida empezada: van al final. Si no caben, van a `rechazados`
+  // (es público) para que sus jugadores sepan por qué no entran. No se reintenta: no van a caber luego.
   function sumarLlegados() {
-    if (!g || g.fase === 'final') return false;
+    if (!g || juego().terminada(g)) return false;
     let cambio = false;
     for (const equipo of equiposConJugadores()) {
-      if (R.indiceEquipo(g, equipo.id) >= 0 || g.rechazados.includes(equipo.id)) continue;
-      if (!R.anadirEquipo(g, equipo)) g.rechazados.push(equipo.id);
+      if (juego().tieneEquipo(g, equipo.id) || g.rechazados.includes(equipo.id)) continue;
+      if (juego().sumarEquipo(g, equipo) !== true) g.rechazados.push(equipo.id);
       cambio = true;
     }
     return cambio;
   }
 
+  // Expulsar saca al jugador y le quita el mando; si vuelve a entrar, es un jugador más.
   function expulsar(uid) {
-    if (typeof uid !== 'string' || !uid || uid === sala.meta?.anfitrion || expulsados.has(uid)) return false;
-    expulsados.add(uid);
-    repo.expulsar(c, uid).catch(fallo('expulsar al jugador'));
-    if (!g) return false;
-    g.expulsados = [...expulsados];
-    return true;
+    if (typeof uid !== 'string' || !uid || uid === sala.meta.anfitrion) return;
+    repo.expulsar(c, uid).catch(fallo('expulsar'));
   }
 
   // Devuelve si la partida ha cambiado.
   function aplicar({ uid, tipo, datos }, local = false) {
-    if (!local && (expulsados.has(uid) || !sala.jugadores?.[uid])) return false;
+    if (!local && !sala.jugadores?.[uid]) return false;
     const mando = local || esMando(sala.meta, uid);
     const d = datos ?? {};
     if (tipo === 'empezar') {
-      if (mando) empezar().catch(fallo('empezar la partida'));
+      if (mando) empezar().catch(fallo('empezar'));
       return false;
     }
-    if (tipo === 'expulsar') return mando && expulsar(d.uid);
+    if (tipo === 'expulsar') {
+      if (mando) expulsar(d.uid);
+      return false;
+    }
     if (!g) return false;
-    return procesarAccion(g, { uid, tipo, datos: d }, { equipoDe, esMando: mando }).ok;
+    return juego().procesar(g, { uid, tipo, datos: d }, { equipoDe, esMando: mando }).ok;
+  }
+
+  // Una acción que falla se descarta, y el resto del lote sigue.
+  function aplicarSeguro(accion, local) {
+    try {
+      return aplicar(accion, local);
+    } catch (error) {
+      fallo('aplicar')(error);
+      return false;
+    }
   }
 
   // R7: quien trae el token de mando lo pide en solicitudes; se le da una vez y se borra siempre.
   function atenderSolicitudes() {
     for (const [uid, token] of Object.entries(solicitudes)) {
-      if (token === tokenMando && !expulsados.has(uid) && !concedidos.has(uid) && !sala.meta?.mandos?.[uid]) {
+      if (token === tokenMando && !concedidos.has(uid) && !sala.meta.mandos?.[uid]) {
         concedidos.add(uid);
-        repo.anadirMando(c, uid).catch(fallo('dar el mando'));
+        repo.anadirMando(c, uid).catch(fallo('mando'));
       }
-      repo.borrarSolicitud(c, uid).catch(fallo('borrar la solicitud de mando'));
+      repo.borrarSolicitud(c, uid).catch(fallo('solicitud'));
     }
     solicitudes = {};
   }
 
   function paso() {
-    if (!sala || parado) return;
-    let cambio = sumarLlegados();
+    if (!sala?.meta || parado || (g && !juego())) return;
     const lote = [];
-    for (const accion of acciones) {
-      if (vistas.has(accion.key)) continue;
-      vistas.add(accion.key);
-      lote.push(accion.key);
-      if (!yaAplicadas.has(accion.key) && aplicar(accion)) cambio = true;
+    try {
+      let cambio = sumarLlegados();
+      if (porReclamar && g) {
+        porReclamar = false;
+        cambio = true;
+      }
+      ajustarEstado();
+      for (const accion of acciones) {
+        if (vistas.has(accion.key)) continue;
+        vistas.add(accion.key);
+        lote.push(accion.key);
+        if (!yaAplicadas.has(accion.key) && aplicarSeguro(accion)) cambio = true;
+      }
+      while (locales.length) if (aplicarSeguro(locales.shift(), true)) cambio = true;
+      atenderSolicitudes();
+      if (cambio && g) {
+        guardar(lote);
+        cambiado();
+      }
+    } finally {
+      // Siempre, y después de guardar: una acción vista y sin borrar se volvería a aplicar al recargar.
+      lote.forEach((key) => repo.borrarAccion(c, key).catch(fallo('borrar-accion')));
     }
-    while (locales.length) if (aplicar(locales.shift(), true)) cambio = true;
-    atenderSolicitudes();
-    if (cambio && g) {
-      guardar(lote);
-      alCambiar(g);
-    }
-    lote.forEach((key) => repo.borrarAccion(c, key).catch(fallo('borrar una acción')));
   }
 
   // Escribir en Firebase avisa a las escuchas al momento, dentro de paso(): esa vuelta se hace después,
@@ -135,41 +193,69 @@ export async function arrancarAnfitrion(c, repo, { alCambiar = () => {}, cargar 
   }
 
   /* ---------- empezar ---------- */
-  async function crear() {
-    const opciones = sala?.meta?.opciones;
-    if (!opciones || equiposConJugadores().length < 2) return false;
-    const canciones = await cargar(filtrarCanciones(CANCIONES, opciones));
-    // Mientras cargaba pueden haber cambiado los equipos.
-    const equipos = equiposConJugadores();
-    if (parado || g || equipos.length < 2) return !!g;
-    if (canciones.length < R.cartasNecesarias(equipos.length, opciones.meta)) return false;
-    // Todas las canciones: así caben más equipos que lleguen tarde.
-    g = crearPartida(equipos, { meta: opciones.meta }, canciones);
-    g.expulsados = [...expulsados];
-    g.rechazados = [];
-    guardar();
-    repo.ponerEstado(c, 'jugando').catch(fallo('marcar la sala como en juego'));
-    alCambiar(g);
-    tick();
-    return true;
+  // Otra pestaña (o esta antes de recargar) ya la empezó: se adopta esa partida en vez de barajar otra.
+  const yaEnMarcha = () => sala.publico != null || (sala.meta.estado ?? 'espera') !== 'espera';
+  async function adoptarDeFuera() {
+    const { estado: guardado } = await repo.leerPrivado(c);
+    if (parado) return no('ya-empezada');
+    if (!g && guardado) {
+      adoptar(guardado);
+      tick();
+    }
+    return g ? LISTA : no('ya-empezada');
   }
 
-  // true si al terminar hay partida. Las llamadas mientras carga esperan a la misma carga.
+  async function crear() {
+    if (!sala?.meta) return no('pocos-equipos');
+    const elegido = juego();
+    if (!elegido) return no('juego-desconocido');
+    if (yaEnMarcha()) return adoptarDeFuera();
+    const creada = await elegido.crear(equiposConJugadores, sala.meta.opciones ?? {}, cargar ? { cargar } : {});
+    if (parado) return no('ya-empezada');
+    if (g) return LISTA;
+    if (yaEnMarcha()) return adoptarDeFuera();
+    if (creada.error) return no(creada.error);
+    g = creada.g;
+    g.rechazados = [];
+    estadoPuesto = true;
+    repo.ponerEstado(c, 'jugando').catch(fallo('estado'));
+    guardar();
+    cambiado();
+    tick();
+    return LISTA;
+  }
+
+  // { ok } o { ok: false, motivo }. Las llamadas mientras carga esperan a la misma carga.
   function empezar() {
-    if (g) return Promise.resolve(true);
+    if (g) return Promise.resolve(LISTA);
+    if (parado) return Promise.resolve(no('ya-empezada'));
     empezando ??= crear().finally(() => { empezando = null; });
     return empezando;
   }
 
   /* ---------- arranque ---------- */
-  // Por si la recarga llegó a guardar la partida pero no a publicarla.
-  if (g) repo.publicar(c, aPublico(g)).catch(fallo('publicar la partida'));
+  let soltar = [];
+  function parar() {
+    parado = true;
+    soltar.forEach((off) => off());
+    soltar = [];
+  }
 
-  const soltar = [
+  // Una escucha puede avisar ya al engancharse (y hasta parar el bucle) antes de que estén todas.
+  soltar = [
     repo.escucharSala(c, (s) => { sala = s; tick(); }),
     repo.escucharAcciones(c, (lista) => { acciones = lista; tick(); }),
     repo.escucharSolicitudes(c, (s) => { solicitudes = s; tick(); }),
+    repo.escucharPrivado(c, (guardado) => {
+      if (parado || !guardado) return;
+      if (guardado.sesion === sesion) esperandoEco = false;
+      else if (!esperandoEco) {
+        parar();
+        avisar(alOtraPestana);
+      }
+    }),
   ];
+  if (parado) parar();
 
   return {
     empezar,
@@ -177,10 +263,7 @@ export async function arrancarAnfitrion(c, repo, { alCambiar = () => {}, cargar 
       locales.push({ uid: null, tipo, datos });
       tick();
     },
-    parar() {
-      parado = true;
-      soltar.forEach((off) => off());
-    },
+    parar,
     g: () => g,
   };
 }
