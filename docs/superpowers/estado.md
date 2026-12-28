@@ -34,35 +34,38 @@ Pruebas al cierre: `npm test` 176 ✅ · `npm run test:db` 49 ✅ (emulador) · 
 npx firebase deploy --only database --project hits-teams
 ```
 
-## Siguiente: fase 2, Adivina el opening (#14–#18)
+## Fase 2, Adivina el opening (#14–#18): terminada en la rama, sin juntar
 
-- **Rama:** `fase-2-opening`, que sale de la fase 1. Aún no tiene commits propios.
-- **Registro:** `.superpowers/sdd/2026-12-27-fase-2-adivina-el-opening/progress.md`. No está en git.
-- **Revisión previa del plan:** `preflight.md`, en esa misma carpeta.
+- **Rama:** `fase-2-opening` (último commit de código 1000a3b), sin subir a GitHub ni juntar con main.
+- **Registro:** `.superpowers/sdd/2026-12-27-fase-2-adivina-el-opening/progress.md` (no está en git), con todas las decisiones P1–P16.
+- **Estado:** las 11 tareas están hechas y revisadas, la revisión final de la rama está aprobada y su ronda de correcciones, revisada: lista para juntar.
+- **Pruebas al cierre:** `npm test` 345 ✅ · `npm run test:db` 51 ✅ (en la tarea 11) · `npm run build` ✅.
 
-El plan se escribió antes de las tareas 8–14, y la revisión previa ha encontrado 36 desajustes con el código actual, 7 de ellos bloqueantes. Cada uno lleva una decisión propuesta. Los principales:
-- **Adaptador del juego:** hay que añadir `src/online/juegos/opening.js` y generalizar el adaptador, que hoy supone equipos. Hay que añadir participantes sin equipo, un reloj para el pulsador y la hora de cada acción.
-- **Reglas de Firebase:** tienen que admitir los datos nuevos (`cancion`, `artista`, `anime`, `respuesta`, `parte`, `valor`), con sus pruebas en el emulador, y volver a desplegarse.
-- **Crear sala:** `crearSala` hace `Number(opciones.meta)` y da NaN en una sala de opening.
-- **Móviles sin equipo:** `vistaJugador` los manda a la sala de espera, así que nunca llegarían al pulsador.
-- **Tests vacíos:** el plan tiene varios tests de ejemplo sin aserciones.
+Qué hay:
+- **Catálogo fijo:** `src/juego-opening/openings.json`, con 618 openings y audio de AnimeThemes, todos comprobados en el navegador. Se genera con `node herramientas/generar-openings.js`.
+- **Épocas:** se elige al crear la sala. Cada partida lleva un opening por franquicia, como mucho.
+- **Comparación tolerante:** acepta faltas, el título corto antes de ':' y los artistas en cualquier orden.
+- **Pantalla de sala:** suena el audio (máx. 30 s, se para al pulsar) y muestra marcador, solución, correcciones y final con revancha.
+- **Móvil:** pulsador, estado de la ronda, llegada a mitad de partida con 0 puntos, sin elegir equipo.
+- **Modo hablada:** desde el mando del anfitrión, ver la respuesta, marcar las partes, confirmar, saltar y pasar a la siguiente.
+- **Modo escrita:** formulario con sugerencias, 20 s y corrección manual en la pantalla y en el mando.
 
-Para retomar: *"sigue con la fase 2"*. Hay que aplicar las decisiones de `preflight.md` en el registro y después lanzar la tarea 1.
+**Para juntarla con main (pedir permiso al usuario):**
+1. Desplegar las reglas nuevas, porque sin ellas producción rechaza `responder`, `puntuar` y `corregir`: `npx firebase deploy --only database --project hits-teams`.
+2. Juntar `fase-2-opening` con main y subirlo, de modo que GitHub Pages se publique solo.
+3. Marcar #14–#18 como Hecho en el kanban y cerrar los issues.
+4. Borrar la carpeta del registro de la fase 2.
 
-**Decisión del 28-12: catálogo fijo con el audio de AnimeThemes.**
+**Preguntas abiertas para el usuario:**
+- Mientras alguien responde en modo hablada, la solución se ve en la pantalla de sala si el anfitrión pulsa «Ver respuesta». Si rebota, ya se oculta, pero quien estaba mirando la ha visto. La alternativa es que, pulsado desde el mando, la solución salga solo en el mando.
+- Quien lleva el mando también juega, y en su móvil ve la solución y todo lo escrito.
 
-Por qué:
-- La API de AnimeThemes (`api.animethemes.moe`) respondió 503 con un desafío de Cloudflare el 27-12 y el 28-12.
-- Desde el navegador, con origen github.io, también la bloquea CORS.
-- El audio sí funciona: `https://a.animethemes.moe/<Anime>-OP1.ogg` carga y suena desde github.io. Probado con Shingeki no Kyojin, Bakemonogatari y Naruto, de unos 90 s cada uno. El vídeo `v.animethemes.moe/….webm` también carga.
-
-Qué cambia en el plan de la fase 2:
-- **La tarea 1** deja de ser un cliente que consulta la API durante la partida. Pasa a ser un catálogo fijo en el proyecto, como el del juego del año.
-- **Cada opening del catálogo** lleva: anime, canción, artista, año (para la época), sinónimos para el autocompletado y la URL `.ogg`.
-- **El catálogo** se genera una sola vez y se guarda en el repo. Si la API vuelve, con un script; si no, a mano con ayuda de Jikan o AniList, comprobando que cada URL de audio existe.
-- **El juego no depende de la API**, así que desaparecen el error "AnimeThemes saturado" y el reintento.
-
-Esta decisión anula los puntos del `preflight.md` que dependían del cliente de la API: la paginación, `Retry-After` y la fixture de respuesta.
+**Pendientes menores de la fase 2** (aceptados, no bloquean):
+- `verRespuesta` no comprueba el turno y se acepta en modo escrita si alguien fabrica la acción a mano.
+- Las cuentas atrás del móvil empiezan de nuevo al recargar; el tiempo real lo controla el anfitrión.
+- Las sugerencias solo buscan por principio o por trozo del título.
+- Siguen sin pruebas a nivel de DOM.
+- Al crear la sala aparece a veces un 400 en la consola, probablemente el emulador de Auth con un usuario anónimo viejo. Es inofensivo.
 
 Después viene la fase 3, listas de YouTube (#19–#23). Su plan aún no está escrito.
 
@@ -93,10 +96,11 @@ Después viene la fase 3, listas de YouTube (#19–#23). Su plan aún no está e
 2. **Alerta de GitHub:** cerrar la alerta de "secret scanning" como falso positivo. La clave de Firebase es pública por diseño.
 3. **Kanban:** cambiar la vista a "Board"; desde la línea de comandos no se puede.
 
-## Notas técnicas para la fase 2
+## Notas técnicas
 
-- Las reglas de `acciones/*/datos` solo admiten `pos`, `acierto`, `uid`, `comoEquipo`, `carta` y `turno`. Para el pulsador y las respuestas escritas habrá que añadir campos, cada uno con su prueba en el emulador, y volver a desplegar las reglas.
-- El juego se elige por `meta.juego`, con un adaptador en `src/online/juegos/` (R10). La fase 2 añade `juegos/opening.js`.
+- Las reglas de `acciones/*/datos` admiten `pos`, `acierto`, `uid`, `comoEquipo`, `carta`, `turno` y, desde la fase 2, `cancion`, `artista`, `anime`, `respuesta`, `parte` y `valor`.
+- El juego se elige por `meta.juego`, con un adaptador en `src/online/juegos/` (`anio.js` y `opening.js`).
+- El audio de un opening solo está en la partida privada del anfitrión, nunca en `publico`.
 - Una acción que depende del estado debe llevar el dato que el emisor vio: la carta (R12) o el turno (R13). En la pantalla, ese dato va en el botón cuando se pinta.
 
 **Pendientes menores** (aceptados en la revisión final, no bloquean):
