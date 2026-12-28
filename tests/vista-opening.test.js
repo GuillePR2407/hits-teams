@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest';
 import * as R from '../src/juego-opening/reglas.js';
 import { crearPartida, procesarAccion } from '../src/online/partida-opening.js';
 import { datosDelBoton } from '../src/online/pantalla/partida.js';
-import { datosPuntuar, htmlOpening } from '../src/online/pantalla/opening.js';
+import {
+  claveCorrecciones, claveVista, datosPuntuar, descartaPantalla, htmlOpening,
+} from '../src/online/pantalla/opening.js';
 import { htmlBotonesFinal } from '../src/online/pantalla/final.js';
 
 const op = (id, artistas = ['LiSA']) => ({
@@ -119,5 +121,27 @@ describe('pantalla de sala del opening', () => {
     expect(botones(htmlBotonesFinal(null))).toEqual(['revancha', 'espera']);
     expect(htmlBotonesFinal('revancha')).toContain('Cargando canciones…');
     expect(htmlBotonesFinal('espera')).toMatch(/data-a="revancha" disabled/);
+  });
+});
+
+describe('doble clic en una marca de corregir', () => {
+  test('una corrección no cambia claveVista, pero sí claveCorrecciones', () => {
+    const g = turnoDeAna(nueva('escrita'));
+    procesarAccion(g, { uid: 'u1', tipo: 'responder', datos: { carta: 1, cancion: 'Canción 1', artista: '', anime: '' } }, { esMando: false, ahora: 1000 });
+    const vista = claveVista(g);
+    const antes = claveCorrecciones(g);
+    expect(procesarAccion(g, { uid: null, tipo: 'corregir', datos: { carta: 1, respuesta: 0, parte: 'artista', valor: true } }, mando)).toEqual({ ok: true });
+    expect(claveVista(g)).toBe(vista);
+    expect(claveCorrecciones(g)).not.toBe(antes);
+  });
+  test('el segundo toque, recién repintadas las marcas, no vale; lo demás sigue contando desde claveVista', () => {
+    // claveVista cambió hace mucho (0); las marcas, a los 1000 ms.
+    const desde = { vistoDesde: 0, corregidoDesde: 1000 };
+    expect(descartaPantalla('corregir', desde, 1150)).toBe(true);
+    expect(descartaPantalla('corregir', desde, 1700)).toBe(false);
+    expect(descartaPantalla('siguiente', desde, 1150)).toBe(false);
+    expect(descartaPantalla('siguiente', { vistoDesde: 1000, corregidoDesde: 0 }, 1150)).toBe(true);
+    expect(descartaPantalla('corregir', { vistoDesde: 1000, corregidoDesde: 0 }, 1150)).toBe(true);
+    expect(descartaPantalla('marca', desde, 1150)).toBe(false);
   });
 });

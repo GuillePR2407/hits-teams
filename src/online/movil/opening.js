@@ -7,7 +7,7 @@ import { PARTES, TIEMPO_ESCRITA_MS, TIEMPO_HABLADA_MS } from '../../juego-openin
 import { crearAviso, enfocar, enviarConEnter } from '../../ui/html.js';
 import { enviarAccion, escucharSala } from '../repo.js';
 import { esMando } from '../sala.js';
-import { claveVista, mismoControl } from '../pantalla/opening.js';
+import { claveCorrecciones, claveVista, mismoControl } from '../pantalla/opening.js';
 import { recienPintado } from '../pantalla/partida.js';
 import { crearCandado } from './jugada.js';
 import { accionesMando, htmlPanelMando } from './mando.js';
@@ -23,9 +23,11 @@ const DE_PARTIDA = new Set(Object.keys(accionesMando(null, () => {})).filter((a)
 // es el segundo de un doble clic, que no vale: nadie ha visto aún lo nuevo. Las del mando, siempre. El
 // pulsador, solo si antes no se veía el pulsador (canción nueva, o vuelve tras un rebote: el segundo toque
 // de "Siguiente" caería en él); si se seguía viendo y ha cambiado porque ha pulsado otro, es una carrera y
-// la pulsación vale.
-export function descartaToque(accion, antes, desde, ahora) {
+// la pulsación vale. Las marcas de corregir, también si acaban de cambiar las marcas de las respuestas
+// (corregidoDesde): la marca tocada ya lleva el valor contrario y el segundo toque la desharía.
+export function descartaToque(accion, antes, desde, ahora, corregidoDesde = desde) {
   if (accion === 'pulsar') return antes !== 'pulsar' && recienPintado(desde, ahora);
+  if (accion === 'm-corregir') return recienPintado(Math.max(desde, corregidoDesde), ahora);
   return DE_PARTIDA.has(accion) && recienPintado(desde, ahora);
 }
 
@@ -42,6 +44,8 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   let abierto = true; // el panel del mando, desplegado
   let visto = '';
   let vistoDesde = 0; // cuándo cambió la partida (el turno local de la hablada y el toque recién pintado)
+  let corregido = ''; // claveCorrecciones de lo pintado
+  let corregidoDesde = 0; // y cuándo cambió
   let pintada = null; // la vista pintada (q.vista)
   let antes = null; // y la que había antes del último cambio
   let marcas = []; // las partes marcadas en el mando antes de "Confirmar"
@@ -141,6 +145,11 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
       vistoDesde = performance.now();
       antes = pintada;
     }
+    const correcciones = p ? claveCorrecciones(p) : '';
+    if (correcciones !== corregido) {
+      corregido = correcciones;
+      corregidoDesde = performance.now();
+    }
     pintada = q.vista;
     const clave = p ? claveVista(p) : '';
     if (clave !== claveMarcas) {
@@ -234,7 +243,7 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   app.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');
     if (!b || b.disabled || !acciones[b.dataset.a]) return;
-    if (descartaToque(b.dataset.a, antes, vistoDesde, performance.now())) return;
+    if (descartaToque(b.dataset.a, antes, vistoDesde, performance.now(), corregidoDesde)) return;
     acciones[b.dataset.a](b.dataset, p);
   });
   sitioForm.addEventListener('input', (ev) => {

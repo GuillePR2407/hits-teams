@@ -129,3 +129,11 @@ describe('qué se puede corregir', () => {
     expect(motivoNoCorregir(vuelto, 0, 'cancion')).toBe('Se quedaría con puntos negativos');
   });
 });
+test('mando: el segundo toque en una marca recién corregida no vale, aunque claveVista no haya cambiado', () => {
+  // claveVista cambió a los 0 ms; las marcas de las respuestas, a los 1000 ms.
+  expect(descartaToque('m-corregir', 'revelada', 0, 1150, 1000)).toBe(true);
+  expect(descartaToque('m-corregir', 'revelada', 0, 1700, 1000)).toBe(false);
+  // Las demás del mando siguen contando solo desde claveVista.
+  expect(descartaToque('m-siguiente-op', 'revelada', 0, 1150, 1000)).toBe(false);
+  expect(descartaToque('pulsar', 'pulsar', 0, 1150, 1000)).toBe(false);
+});

@@ -29,6 +29,18 @@ const SIN_NOMBRE = 'Un jugador que ha salido';
 // Lo que cambia la partida y la vista ya ha pintado: las marcas locales se borran y R14 cuenta desde aquí.
 export const claveVista = (g) => `${g.fase}|${g.numero}|${g.ronda?.respuestas.length ?? 0}`;
 
+// Las marcas de las respuestas de la canción. Una corrección las cambia sin cambiar claveVista (ni la cuenta
+// ni las marcas de Confirmar se reinician), pero la marca tocada ya lleva el valor contrario: el segundo
+// toque de un doble clic la desharía. Por eso las de corregir cuentan también desde que cambian estas.
+export const claveCorrecciones = (g) => `${g.numero}|${JSON.stringify(g.ronda?.respuestas.map((r) => r.marcas) ?? [])}`;
+
+// Si un toque en la pantalla llega recién repintado lo que toca (vistoDesde: cuándo cambió claveVista;
+// corregidoDesde: cuándo cambió claveCorrecciones) y no vale.
+export function descartaPantalla(accion, { vistoDesde, corregidoDesde }, ahora) {
+  if (accion === 'corregir') return recienPintado(Math.max(vistoDesde, corregidoDesde), ahora);
+  return DE_PARTIDA.has(accion) && recienPintado(vistoDesde, ahora);
+}
+
 const nombreDe = (g, uid) => g.jugadores.find((j) => j.uid === uid)?.nombre ?? SIN_NOMBRE;
 const indiceDe = (g, uid) => Math.max(0, g.jugadores.findIndex((j) => j.uid === uid));
 // Las partes que tiene este opening: sin intérprete no hay artista (P4).
@@ -159,6 +171,8 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
   let marcas = []; // las partes marcadas aquí antes de "Confirmar"
   let visto = '';
   let vistoDesde = 0; // cuándo cambió lo que dice visto (R14 y la cuenta de la hablada)
+  let corregido = ''; // claveCorrecciones de lo pintado
+  let corregidoDesde = 0; // y cuándo cambió
   let tramo = 0; // cuántas veces ha cambiado visto: finTiempo se envía una vez por tramo
   let finEnviado = -1;
   let contadas = null; // { numero, n }: las respuestas ya avisadas
@@ -232,6 +246,11 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
       tramo += 1;
       marcas = [];
     }
+    const correcciones = claveCorrecciones(g);
+    if (correcciones !== corregido) {
+      corregido = correcciones;
+      corregidoDesde = performance.now();
+    }
     // Una respuesta nueva en esta canción (puntuada aquí, escrita en un móvil o vencida): se dice cómo ha ido.
     const n = g.ronda?.respuestas.length ?? 0;
     if (contadas?.numero === g.numero && n > contadas.n) {
@@ -279,7 +298,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
   app.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');
     if (!b || b.disabled || !acciones[b.dataset.a]) return;
-    if (DE_PARTIDA.has(b.dataset.a) && recienPintado(vistoDesde, performance.now())) return;
+    if (descartaPantalla(b.dataset.a, { vistoDesde, corregidoDesde }, performance.now())) return;
     acciones[b.dataset.a](b.dataset);
   });
 
