@@ -1,0 +1,42 @@
+{
+  "pageProps": {
+    "season": {
+      "season": "SPRING",
+      "anime": {
+        "nodes": [
+          {
+            "id": 291,
+            "slug": "birthday_wonderland",
+            "title": {
+              "romaji": "Birthday Wonderland"
+            },
+            "year": 2019,
+            "season": "SPRING",
+            "formatLocalized": "Movie"
+          },
+          {
+            "id": 1502,
+            "slug": "kimetsu_no_yaiba",
+            "title": {
+              "romaji": "Kimetsu no Yaiba"
+            },
+            "year": 2019,
+            "season": "SPRING",
+            "formatLocalized": "TV"
+          },
+          {
+            "id": 1466,
+            "slug": "kedama_no_gonjirou",
+            "title": {
+              "romaji": "Kedama no Gonjirou"
+            },
+            "year": 2019,
+            "season": "SPRING",
+            "formatLocalized": "TV"
+          }
+        ]
+      }
+    }
+  },
+  "__N_SSG": true
+}

@@ -1,0 +1,199 @@
+{
+  "pageProps": {
+    "anime": {
+      "id": 1502,
+      "slug": "kimetsu_no_yaiba",
+      "title": {
+        "romaji": "Kimetsu no Yaiba",
+        "english": "Demon Slayer: Kimetsu no Yaiba"
+      },
+      "year": 2019,
+      "season": "SPRING",
+      "synonyms": [
+        {
+          "text": "Blade of Demon Destruction"
+        }
+      ],
+      "resourcesV2": [
+        {
+          "site": "MAL",
+          "link": "https://myanimelist.net/anime/38000"
+        },
+        {
+          "site": "ANILIST",
+          "link": "https://anilist.co/anime/101922"
+        }
+      ],
+      "themes": [
+        {
+          "id": 9139,
+          "type": "OP",
+          "sequence": null,
+          "group": null,
+          "song": {
+            "title": {
+              "romaji": "Gurenge"
+            },
+            "staff": [
+              {
+                "role": "Performance",
+                "artist": {
+                  "name": {
+                    "main": "LiSA"
+                  }
+                }
+              }
+            ]
+          },
+          "entries": [
+            {
+              "version": 1,
+              "nsfw": false,
+              "spoiler": false,
+              "videos": {
+                "nodes": [
+                  {
+                    "basename": "KimetsuNoYaiba-OP1-NCBD1080.webm",
+                    "audio": {
+                      "basename": "KimetsuNoYaiba-OP1-NCBD1080.ogg"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "version": 2,
+              "nsfw": false,
+              "spoiler": false,
+              "videos": {
+                "nodes": [
+                  {
+                    "basename": "KimetsuNoYaiba-OP1v2.webm",
+                    "audio": {
+                      "basename": "KimetsuNoYaiba-OP1-NCBD1080.ogg"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "version": 3,
+              "nsfw": false,
+              "spoiler": false,
+              "videos": {
+                "nodes": [
+                  {
+                    "basename": "KimetsuNoYaiba-OP1v3.webm",
+                    "audio": {
+                      "basename": "KimetsuNoYaiba-OP1-NCBD1080.ogg"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "version": 4,
+              "nsfw": false,
+              "spoiler": false,
+              "videos": {
+                "nodes": [
+                  {
+                    "basename": "KimetsuNoYaiba-OP1v4.webm",
+                    "audio": {
+                      "basename": "KimetsuNoYaiba-OP1-NCBD1080.ogg"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 9140,
+          "type": "ED",
+          "sequence": 1,
+          "group": null,
+          "song": {
+            "title": {
+              "romaji": "from the edge"
+            },
+            "staff": [
+              {
+                "role": "Performance",
+                "artist": {
+                  "name": {
+                    "main": "FictionJunction"
+                  }
+                }
+              },
+              {
+                "role": "Performance",
+                "artist": {
+                  "name": {
+                    "main": "LiSA"
+                  }
+                }
+              }
+            ]
+          },
+          "entries": [
+            {
+              "version": 1,
+              "nsfw": false,
+              "spoiler": false,
+              "videos": {
+                "nodes": [
+                  {
+                    "basename": "KimetsuNoYaiba-ED1-NCBD1080.webm",
+                    "audio": {
+                      "basename": "KimetsuNoYaiba-ED1-NCBD1080.ogg"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 9141,
+          "type": "ED",
+          "sequence": 2,
+          "group": null,
+          "song": {
+            "title": {
+              "romaji": "Kamado Tanjiro no Uta"
+            },
+            "staff": [
+              {
+                "role": "Performance",
+                "artist": {
+                  "name": {
+                    "main": "Nami Nakagawa"
+                  }
+                }
+              }
+            ]
+          },
+          "entries": [
+            {
+              "version": 1,
+              "nsfw": false,
+              "spoiler": true,
+              "videos": {
+                "nodes": [
+                  {
+                    "basename": "KimetsuNoYaiba-ED2-Lyrics.webm",
+                    "audio": {
+                      "basename": "KimetsuNoYaiba-ED2.ogg"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "__N_SSG": true
+}

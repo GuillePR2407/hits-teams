@@ -4,3 +4,4 @@ dist/
 firebase-debug.log
 database-debug.log
 .firebase/
+herramientas/.cache/

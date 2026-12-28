@@ -1,0 +1,71 @@
+{
+  "data": {
+    "Page": {
+      "pageInfo": {
+        "hasNextPage": true
+      },
+      "media": [
+        {
+          "id": 101922,
+          "title": {
+            "romaji": "Kimetsu no Yaiba",
+            "english": "Demon Slayer: Kimetsu no Yaiba"
+          },
+          "synonyms": [
+            "KnY",
+            "Kimetsu no Yaiba: Kyoudai no Kizuna",
+            "Demon Slayer: Kimetsu no Yaiba: Bonds of Siblings",
+            "鬼滅の刃-兄妹の絆-",
+            "鬼灭之刃",
+            "הלהב קוטל השדים",
+            "قاتل الشياطين",
+            "ดาบพิฆาตอสูร",
+            "Miecz zabójcy demonów – Kimetsu no Yaiba",
+            " Guardians de la nit: Kimetsu no Yaiba",
+            "İblis Keser",
+            "ΚΥΝΗΓΟΣ ΔΑΙΜΟΝΩΝ: KIMETSU NO YAIBA",
+            "Zabiják démonů",
+            "شیطان کش",
+            "귀멸의 칼날",
+            "Истребитель демонов",
+            "Клинок, рассекающий демонов"
+          ]
+        },
+        {
+          "id": 101759,
+          "title": {
+            "romaji": "Yakusoku no Neverland",
+            "english": "The Promised Neverland"
+          },
+          "synonyms": [
+            "YakuNeba",
+            "TPN",
+            "نيفرلاند الموعودة",
+            "约定的梦幻岛",
+            "พันธสัญญาเนเวอร์แลนด์",
+            "約定的夢幻島"
+          ]
+        },
+        {
+          "id": 104578,
+          "title": {
+            "romaji": "Shingeki no Kyojin Season 3 Part 2",
+            "english": "Attack on Titan Season 3 Part 2"
+          },
+          "synonyms": [
+            "SnK 3",
+            "AoT 3",
+            "Shingeki no Kyojin Season 3 (2019)",
+            "L'Attaco dei Giganti 3 Parte 2",
+            "L'Attacco dei Giganti - Terza Stagione Parte 2",
+            "מתקפת הטיטאנים עונה 3 חלק 2",
+            "L'Attaque des Titans Saison 3 Partie 2 ",
+            "ผ่าพิภพไททัน ภาค 3 Part 2",
+            "ผ่าพิภพไททัน ภาค 3 พาร์ท 2",
+            "حمله به تایتان فصل 3"
+          ]
+        }
+      ]
+    }
+  }
+}
