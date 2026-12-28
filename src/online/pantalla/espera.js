@@ -14,7 +14,8 @@ function miembroHtml({ nombre, conectado }) {
   return `<li class="${conectado ? '' : 'desconectado'}"><span class="conexion" aria-hidden="true"></span>${esc(nombre)}${conectado ? '' : '<span class="visualmente-oculto"> (sin conexión)</span>'}</li>`;
 }
 
-// Devuelve la función que desmonta la vista.
+// Devuelve la función que desmonta la vista; con ella va cargando(si), para cuando la partida la empieza
+// otro (un mando): la sala de espera dice igual que se están cargando las canciones.
 export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}) {
   let montada = true;
   const enlace = enlaceSala(c);
@@ -69,7 +70,8 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
       if (montada) app.querySelector('.mando').hidden = true;
     });
 
-  let cargando = false;
+  let cargando = false; // la ha empezado esta pantalla
+  let cargandoFuera = false; // el anfitrión la está empezando, la empiece quien la empiece
   function pintar(sala) {
     const { equipos, sinEquipo } = repartoEspera(sala.equipos, sala.jugadores);
     const listo = puedeEmpezar(equipos);
@@ -81,8 +83,9 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
     lista.innerHTML = `
       ${html || '<p class="title-large vacio-sala">Todavía no hay equipos. Cread uno desde el móvil, o uno para cada uno si jugáis en solitario.</p>'}
       ${sinEquipo.length ? `<div class="sin-equipo"><h3 class="title-large">Eligiendo equipo</h3><ul class="miembros">${sinEquipo.map(miembroHtml).join('')}</ul></div>` : ''}`;
-    empezar.disabled = !listo || cargando;
-    estadoEmpezar.textContent = cargando ? 'Cargando canciones…' : listo ? '' : 'Hacen falta al menos dos equipos con jugadores.';
+    const carga = cargando || cargandoFuera;
+    empezar.disabled = !listo || carga;
+    estadoEmpezar.textContent = carga ? 'Cargando canciones…' : listo ? '' : 'Hacen falta al menos dos equipos con jugadores.';
   }
 
   let ultima = null;
@@ -123,8 +126,13 @@ export function montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar } = {}
     }
   });
 
-  return () => {
+  const desmontar = () => {
     montada = false;
     soltar();
   };
+  desmontar.cargando = (si) => {
+    cargandoFuera = si;
+    if (montada && ultima) pintar(ultima);
+  };
+  return desmontar;
 }

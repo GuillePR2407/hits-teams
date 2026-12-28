@@ -235,6 +235,28 @@ describe('empezar', () => {
     expect(repo.estados).toEqual(['jugando']);
   });
 
+  test('si el mando no puede empezar, se avisa por qué en la pantalla', async () => {
+    const sala = salaBase();
+    delete sala.jugadores.u3;
+    const { repo, anfitrion, alFallar } = await arrancar({ sala });
+    await repo.enviar(['m1', 'empezar']);
+    await vi.waitFor(() => expect(alFallar).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'pocos-equipos' }), 'empezar'));
+    expect(anfitrion.g()).toBeNull();
+
+    const pocas = await arrancar();
+    pocas.cargar.mockResolvedValueOnce(conAudio(CANCIONES.slice(0, 19)));
+    await pocas.repo.enviar(['m1', 'empezar']);
+    await vi.waitFor(() => expect(pocas.alFallar).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'sin-canciones' }), 'empezar'));
+  });
+
+  test('alEmpezando avisa mientras se carga la partida, también si la empieza el mando', async () => {
+    const alEmpezando = vi.fn();
+    const { repo, anfitrion } = await arrancar(undefined, { alEmpezando });
+    await repo.enviar(['m1', 'empezar']);
+    await vi.waitFor(() => expect(anfitrion.g()).not.toBeNull());
+    await vi.waitFor(() => expect(alEmpezando.mock.calls).toEqual([[true], [false]]));
+  });
+
   test('el juego llega por meta.juego: el bucle usa el adaptador que se le da', async () => {
     const crear = vi.fn(juegoAnio.crear);
     const { anfitrion } = await empezada(undefined, { juegos: { anio: { ...juegoAnio, crear } } });
@@ -377,6 +399,62 @@ describe('fallos', () => {
     expect(repo.publicados).toHaveLength(publicadas);
     expect(repo.borradas).toEqual([]);
     expect(repo.acciones).toHaveLength(1);
+  });
+
+  // Firebase aborta una transacción con 'disconnect' si se corta la conexión con ella enviada: puede que
+  // se haya guardado o no. Se vuelve a guardar la partida de esta pestaña, con todo lo aplicado en procesadas.
+  test('si se corta la conexión al guardar, se vuelve a guardar al rato y entonces se publica y se borra', async () => {
+    const { repo, anfitrion, alFallar } = await empezada(undefined, { reintentarMs: 5 });
+    const guardarDeVerdad = repo.guardarPrivadoSi;
+    let cortes = 2;
+    repo.guardarPrivadoSi = async (...args) => {
+      if (cortes-- > 0) throw new Error('disconnect');
+      return guardarDeVerdad(...args);
+    };
+    const publicadas = repo.publicados.length;
+    await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    expect(repo.borradas).toEqual([]);
+    expect(repo.publicados).toHaveLength(publicadas);
+    await repo.enviar(['u3', 'retar', { pos: 1 }]); // también falla: lleva las dos en procesadas
+    await vi.waitFor(() => expect(repo.borradas).toEqual(['k000', 'k001']));
+    expect(alFallar).not.toHaveBeenCalledWith(expect.anything(), 'guardar');
+    expect(alFallar).toHaveBeenCalledWith(expect.any(Error), 'conexion');
+    expect(repo.privados.at(-1).procesadas).toEqual(['k000', 'k001']);
+    expect(sinFirma(repo.privados.at(-1))).toEqual(clon(anfitrion.g()));
+    expect(repo.ultimoPublico().retos).toEqual([{ equipo: 1, pos: 1 }]);
+  });
+
+  test('si el guardado cortado sí había entrado, al reintentar no se aplica dos veces', async () => {
+    const { repo, anfitrion } = await empezada(undefined, { reintentarMs: 5 });
+    const guardarDeVerdad = repo.guardarPrivadoSi;
+    let cortes = 1;
+    repo.guardarPrivadoSi = async (...args) => {
+      if (cortes-- > 0) {
+        await guardarDeVerdad(...args); // se guarda, pero la respuesta no llega
+        throw new Error('disconnect');
+      }
+      return guardarDeVerdad(...args);
+    };
+    await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    await vi.waitFor(() => expect(repo.borradas).toEqual(['k000']));
+    expect(anfitrion.g().fase).toBe('retos');
+    expect(repo.privados.at(-1).procesadas).toEqual(['k000']);
+  });
+
+  test('si se corta la conexión y otra pestaña se ha quedado la partida, se le deja', async () => {
+    const { repo, alOtraPestana } = await empezada(undefined, { reintentarMs: 5 });
+    const guardarDeVerdad = repo.guardarPrivadoSi;
+    let cortes = 1;
+    repo.guardarPrivadoSi = async (...args) => {
+      if (cortes-- > 0) {
+        repo.estado = { ...repo.estado, sesion: 'otra' }; // la reclama sin que llegue el aviso
+        throw new Error('disconnect');
+      }
+      return guardarDeVerdad(...args);
+    };
+    await repo.enviar(['u1', 'confirmar', { pos: 0 }]);
+    await vi.waitFor(() => expect(alOtraPestana).toHaveBeenCalled());
+    expect(repo.borradas).toEqual([]);
   });
 });
 
@@ -568,6 +646,17 @@ describe('mando', () => {
     await repo.pedirMando('u1', 'falso');
     expect(repo.mandos).toEqual([]);
     expect(repo.solicitudesBorradas).toEqual(['u1']);
+  });
+
+  test('si no se ha podido dar el mando, se da cuando lo vuelve a pedir', async () => {
+    const { repo, alFallar } = await arrancar();
+    const anadir = repo.anadirMando;
+    repo.anadirMando = vi.fn(async () => { throw new Error('sin red'); });
+    await repo.pedirMando('u3', TOKEN);
+    await vi.waitFor(() => expect(alFallar).toHaveBeenCalledWith(expect.any(Error), 'mando'));
+    repo.anadirMando = anadir;
+    await repo.pedirMando('u3', TOKEN);
+    expect(repo.mandos).toEqual(['u3']);
   });
 
   test('las solicitudes que había al arrancar también se atienden', async () => {

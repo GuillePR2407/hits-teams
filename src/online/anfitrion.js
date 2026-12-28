@@ -13,11 +13,17 @@ import { equiposDesdeSala, esMando } from './sala.js';
 
 const LISTA = { ok: true };
 const no = (motivo) => ({ ok: false, motivo });
+const REINTENTAR_MS = 2000;
+// Firebase aborta así una transacción enviada si se corta la conexión: puede haberse guardado o no.
+const esCorte = (error) => error?.message === 'disconnect';
 
 // `repo` se inyecta (repo.js o uno falso en las pruebas); `cargar`, para no ir a iTunes en las pruebas.
-// alFallar(error, que): una escritura o una acción ha fallado. alOtraPestana(): otra pestaña lleva la sala.
+// alFallar(error, que): una escritura o una acción ha fallado; con que 'empezar', error.motivo dice por qué no
+// ha empezado (si no, es un error). alOtraPestana(): otra pestaña lleva la sala. alEmpezando(si): empieza o
+// deja de cargar la partida, la empiece la pantalla o un mando. reintentarMs: tras un corte, cuándo guardar otra vez.
 export async function arrancarAnfitrion(c, repo, {
-  alCambiar = () => {}, alFallar = () => {}, alOtraPestana = () => {}, cargar, juegos = JUEGOS,
+  alCambiar = () => {}, alFallar = () => {}, alOtraPestana = () => {}, alEmpezando = () => {}, cargar, juegos = JUEGOS,
+  reintentarMs = REINTENTAR_MS,
 } = {}) {
   const sesion = crypto.randomUUID();
   let g = null;
@@ -26,6 +32,8 @@ export async function arrancarAnfitrion(c, repo, {
   let porPublicar = false; // partida adoptada: falta publicarla
   let yaAplicadas = new Set(); // `procesadas` de la partida adoptada
   const sinBorrar = new Set(); // acciones aplicadas y guardadas cuyo borrado aún no se ha confirmado
+  const sinGuardar = new Set(); // acciones aplicadas en g cuyo guardado aún no se ha confirmado
+  let reintento = null; // el guardado que espera tras un corte
   const vistas = new Set(); // acciones ya atendidas: hasta que se borran, siguen llegando
   const concedidos = new Set(); // mandos ya dados en esta visita
   const locales = []; // acciones de la propia pantalla
@@ -56,6 +64,7 @@ export async function arrancarAnfitrion(c, repo, {
 
   function parar() {
     parado = true;
+    clearTimeout(reintento);
     soltar.forEach((off) => off());
     soltar = [];
   }
@@ -106,18 +115,37 @@ export async function arrancarAnfitrion(c, repo, {
     repo.borrarAccion(c, key).then(() => sinBorrar.delete(key), fallo('borrar-accion'));
   }
 
-  // Primero se guarda; solo si se ha guardado se publica y se borran las acciones del lote. Si otra
-  // pestaña se ha quedado la partida, no se escribe nada y las acciones quedan para ella.
+  // Primero se guarda; solo si se ha guardado se publica y se borran las acciones. Si otra pestaña se ha
+  // quedado la partida, no se escribe nada y las acciones quedan para ella.
+  // procesadas lleva todo lo aplicado en g que aún no se ha borrado: también lo de un guardado que no se ha
+  // confirmado, porque g ya lo lleva. Así cualquier guardado que entre es coherente, aunque otro anterior no.
   function guardar(lote = []) {
-    const procesadas = [...new Set([...sinBorrar, ...lote])];
+    lote.forEach((key) => sinGuardar.add(key));
+    const estas = [...sinGuardar];
+    const procesadas = [...new Set([...sinBorrar, ...estas])];
     const visible = publico(); // ahora: g sigue cambiando mientras se guarda
     repo.guardarPrivadoSi(c, { ...g, procesadas, sesion }, sesion).then((guardada) => {
       if (parado) return;
       if (!guardada) return ceder();
       duenio = true;
       repo.publicar(c, visible).catch(fallo('publicar'));
-      lote.forEach(borrar);
-    }, fallo('guardar')); // sin borrar: al reintentar se vuelven a aplicar sobre lo último guardado
+      estas.filter((key) => sinGuardar.delete(key)).forEach(borrar);
+    }, (error) => {
+      // Sin borrar: tras un corte se vuelve a guardar g; si no, al recargar se aplican sobre lo último guardado.
+      if (esCorte(error) && !parado) reintentar(error);
+      else fallo('guardar')(error);
+    });
+  }
+
+  // Tras un corte se vuelve a guardar la partida tal como está ahora: si la de antes sí se guardó, esta la
+  // incluye. Firebase espera a tener conexión para enviarla; si se vuelve a cortar, se repite.
+  function reintentar(error) {
+    if (reintento) return;
+    avisar(alFallar, error, 'conexion');
+    reintento = setTimeout(() => {
+      reintento = null;
+      if (!parado && g) guardar();
+    }, reintentarMs);
   }
 
   function ponerEstado(estado) {
@@ -180,7 +208,7 @@ export async function arrancarAnfitrion(c, repo, {
     const mando = local || esMando(sala.meta, uid);
     const d = datos ?? {};
     if (tipo === 'empezar') {
-      if (mando) empezar().catch(fallo('empezar'));
+      if (mando) empezarDesdeMando();
       return false;
     }
     if (tipo === 'expulsar') {
@@ -206,7 +234,10 @@ export async function arrancarAnfitrion(c, repo, {
     for (const [uid, token] of Object.entries(solicitudes)) {
       if (token === tokenMando && !concedidos.has(uid) && !sala.meta.mandos?.[uid]) {
         concedidos.add(uid);
-        repo.anadirMando(c, uid).catch(fallo('mando'));
+        repo.anadirMando(c, uid).catch((error) => {
+          concedidos.delete(uid); // si lo vuelve a pedir, se intenta otra vez
+          fallo('mando')(error);
+        });
       }
       repo.borrarSolicitud(c, uid).catch(fallo('solicitud'));
     }
@@ -307,8 +338,21 @@ export async function arrancarAnfitrion(c, repo, {
     if (volviendo) return volviendo.then(empezar);
     if (g) return Promise.resolve(LISTA);
     if (parado) return Promise.resolve(no('ya-empezada'));
-    empezando ??= crear().finally(() => { empezando = null; });
+    if (!empezando) {
+      empezando = crear().finally(() => {
+        empezando = null;
+        if (!parado) avisar(alEmpezando, false);
+      });
+      avisar(alEmpezando, true);
+    }
     return empezando;
+  }
+
+  // Un mando no ve la respuesta de empezar: si no empieza, se dice por qué en la pantalla.
+  function empezarDesdeMando() {
+    empezar().then(({ ok, motivo }) => {
+      if (!ok) fallo('empezar')(Object.assign(new Error(`No empieza: ${motivo}`), { motivo }));
+    }, fallo('empezar'));
   }
 
   /* ---------- después de la partida ---------- */
@@ -323,7 +367,7 @@ export async function arrancarAnfitrion(c, repo, {
     if (g !== vieja) return no('otra-partida');
     if (creada.error) return no(creada.error);
     const nueva = Object.assign(creada.g, { rechazados: [] });
-    const guardada = await repo.guardarPrivadoSi(c, { ...nueva, procesadas: [...sinBorrar], sesion }, sesion);
+    const guardada = await repo.guardarPrivadoSi(c, { ...nueva, procesadas: [...new Set([...sinBorrar, ...sinGuardar])], sesion }, sesion);
     if (parado) return no('parada');
     if (!guardada) {
       ceder();

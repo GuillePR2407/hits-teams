@@ -28,7 +28,8 @@ const NO_EMPIEZA = {
   otro: 'No se ha podido empezar la partida.',
 };
 
-// Lo que falla en el bucle del anfitrión (guardar va a la pantalla de error).
+// Lo que falla en el bucle del anfitrión (guardar va a la pantalla de error; empezar desde un mando, con su
+// motivo, se explica como en NO_EMPIEZA).
 const FALLOS = {
   publicar: 'No se ha podido enviar la partida a los móviles. Revisa la conexión.',
   'borrar-accion': 'No se ha podido borrar una jugada ya hecha.',
@@ -38,6 +39,7 @@ const FALLOS = {
   expulsar: 'No se ha podido sacar al jugador.',
   empezar: 'No se ha podido empezar la partida.',
   aplicar: 'Una jugada ha fallado y se ha descartado.',
+  conexion: 'Se ha cortado la conexión. La partida se guardará en cuanto vuelva.',
   otro: 'Algo ha fallado en la sala. Revisa la conexión.',
 };
 
@@ -105,6 +107,8 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     let anfitrion = null;
     let avisar = () => {};
     let partida = null; // la vista de la partida, si es la que está montada
+    let espera = null; // la sala de espera, si es la que está montada
+    let empezandoYa = false; // el anfitrión está cargando la partida (la empiece la pantalla o un mando)
 
     const alEmpezar = async () => {
       if (!anfitrion) return avisar('Un momento, la sala aún se está preparando.');
@@ -118,10 +122,15 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     };
     const mostrarEspera = () => {
       partida = null;
-      cambiarVista(() => montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar: () => pintarError('fallo') }));
+      cambiarVista(() => {
+        espera = montarEsperaPantalla(contenedor, c, { alEmpezar, alFallar: () => pintarError('fallo') });
+        if (empezandoYa) espera.cargando(true);
+        return espera;
+      });
       avisar = crearAviso(contenedor); // después de montar la vista, que vacía el contenedor
     };
     const mostrarPartida = () => {
+      espera = null;
       cambiarVista(() => {
         partida = montarPartidaPantalla(contenedor, anfitrion, { codigo: c });
         return partida.desmontar;
@@ -138,13 +147,18 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       if (!partida) mostrarPartida();
       partida.pintar(g);
     };
-    const alFallar = (_error, que) => {
+    const alFallar = (error, que) => {
       if (que === 'guardar') pintarError('fallo'); // sin poder guardar, una recarga perdería la partida
+      else if (que === 'empezar' && error?.motivo) avisar(NO_EMPIEZA[error.motivo] ?? NO_EMPIEZA.otro);
       else avisar(FALLOS[que] ?? FALLOS.otro);
+    };
+    const alEmpezando = (si) => {
+      empezandoYa = si;
+      if (montada && !conError) espera?.cargando(si);
     };
 
     mostrarEspera();
-    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar, alFallar, alOtraPestana: pintarOtraPestana });
+    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar, alFallar, alEmpezando, alOtraPestana: pintarOtraPestana });
     if (!montada || conError) return anfitrion.parar();
     pararAnfitrion = anfitrion.parar;
     if (anfitrion.g()) alCambiar(anfitrion.g()); // recargada con la partida empezada
