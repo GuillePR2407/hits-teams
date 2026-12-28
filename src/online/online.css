@@ -203,6 +203,31 @@
 .partida-movil .final { display: grid; gap: 8px; }
 .partida-movil .final h1 { font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); overflow-wrap: anywhere; }
 
+/* ---------- móvil: Adivina el opening ---------- */
+/* El pulsador ocupa al menos media pantalla: se toca sin mirar, con la vista en la pantalla de sala. */
+.mi-marcador {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: var(--toque); padding: 8px 16px; border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-high); font-variant-numeric: tabular-nums;
+}
+.pulsador-caja { display: flex; align-items: center; justify-content: center; min-height: 55vh; }
+.pulsador {
+  /* Redondo; en un móvil muy estrecho, algo ovalado antes que bajar de media pantalla o salirse. */
+  width: min(100%, 60vh); max-width: 100%; aspect-ratio: 1; min-height: 50vh; border-radius: 50%; border: 0;
+  padding: 12%; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary);
+  font-family: inherit; font-weight: 800; font-size: var(--md-sys-typescale-headline-large-size); line-height: 1.2; cursor: pointer;
+  box-shadow: 0 8px 0 var(--md-sys-color-primary-container); touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.pulsador:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 2px 0 var(--md-sys-color-primary-container); }
+.pulsador:focus-visible { outline: 4px solid var(--md-sys-color-tertiary); outline-offset: 4px; }
+.pulsador:disabled {
+  cursor: default; background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant);
+  box-shadow: none; font-size: var(--md-sys-typescale-headline-small-size);
+}
+.opening-movil .cuenta { margin: 0; font-variant-numeric: tabular-nums; }
+.opening-movil .ganado { margin: 0; }
+.opening-movil .ranking-opening li.yo b { color: var(--md-sys-color-primary); }
+
 /* ---------- móvil: panel del mando de anfitrión ---------- */
 /* Plegable, para que no estorbe a quien además juega. Va al final: la jugada propia sigue arriba. */
 .panel-mando {

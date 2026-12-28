@@ -79,7 +79,9 @@ export function nombreEquipoSugerido(jugador, usados) {
 // empezada, quien no tiene equipo, o tiene uno que la pantalla no ha podido meter (publico.rechazados), va
 // a elegirlo: un equipo nuevo entra en la partida al llegar. Al acabar, todos ven el final. El mando sin
 // equipo sigue en la partida, para llevarla, salvo que pida elegir uno (elegir: "Unirme a un equipo").
+// El opening no tiene equipos: con la partida empezada, todos a ella (el anfitrión suma a quien llega).
 export function vistaJugador(sala, uid, { elegir = false } = {}) {
+  if (sala.meta?.juego === 'opening') return (sala.meta.estado ?? 'espera') === 'espera' ? 'espera' : 'partida';
   const estado = sala.meta?.estado ?? 'espera';
   if (estado === 'espera') return 'espera';
   if (estado === 'final') return 'partida';

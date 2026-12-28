@@ -202,3 +202,9 @@ describe('con la partida empezada', () => {
     expect(cabenMas).toBe(false);
   });
 });
+
+test('vistaJugador en el opening: sin equipo, a la partida en cuanto empieza', () => {
+  const s = (estado) => ({ meta: { juego: 'opening', estado, anfitrion: 'h' }, equipos: null, jugadores: { yo: { nombre: 'Ana' } }, publico: null });
+  expect(vistaJugador(s('espera'), 'yo')).toBe('espera'); expect(vistaJugador(s(undefined), 'yo')).toBe('espera');
+  expect(vistaJugador(s('jugando'), 'yo')).toBe('partida'); expect(vistaJugador(s('final'), 'yo')).toBe('partida');
+});

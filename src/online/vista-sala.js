@@ -9,6 +9,7 @@ import { esMando, estadoDeSala, rolEnSala, salaLlena, vistaJugador } from './sal
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
 import { montarPartidaMovil } from './movil/partida.js';
+import { montarOpeningMovil } from './movil/opening.js';
 import { montarEsperaPantalla } from './pantalla/espera.js';
 import { montarPartidaPantalla } from './pantalla/partida.js';
 import { montarOpeningPantalla } from './pantalla/opening.js';
@@ -218,6 +219,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       if (vista === 'sacado') pintarSacado();
       else if (nombre === '') pintarError('llena');
       else if (nombre && modo === 'espera') cambiarVista(() => montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida: () => cambiarElegir(false) }));
+      else if (nombre && sala.meta.juego === 'opening') cambiarVista(() => montarOpeningMovil(contenedor, c, uid, { alFallar }));
       else if (nombre) cambiarVista(() => montarPartidaMovil(contenedor, c, uid, { alFallar, alElegirEquipo: () => cambiarElegir(true) }));
       else {
         cambiarVista(null);
