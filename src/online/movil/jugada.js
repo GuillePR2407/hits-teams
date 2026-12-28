@@ -30,6 +30,13 @@ export function queHago(p, equipoId) {
   return que;
 }
 
+// Los datos de una jugada: el hueco (confirmar, retar) o la carta que suena (saltar, R12: si ya no es esa,
+// el anfitrión no cobra otra ficha). Con el mando jugando por otro equipo, además comoEquipo.
+export function datosJugada(tipo, p, { pos = null, jugandoPor = null } = {}) {
+  const datos = tipo === 'saltar' ? { carta: p.carta.id } : tipo === 'confirmar' || tipo === 'retar' ? { pos } : {};
+  return jugandoPor ? { ...datos, comoEquipo: jugandoPor } : datos;
+}
+
 // Tras enviar algo, cerrar(publico que se veía). Se abre al llegar un publico distinto (otro objeto: la
 // sala lo vuelve a leer en cada cambio) o, si no llega nada en ESPERA_MS, solo, y entonces avisa.
 export function crearCandado({ espera = ESPERA_MS, alCaducar = () => {} } = {}) {

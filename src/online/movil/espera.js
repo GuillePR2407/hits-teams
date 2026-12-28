@@ -17,6 +17,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
   let ultima = null;
   let abierto = true; // el panel del mando, desplegado
   let mandando = false; // una acción del mando cada vez
+  let panelPintado = ''; // el HTML del panel del mando que hay ahora
 
   const app = document.createElement('main');
   app.className = 'pantalla-movil espera-movil';
@@ -52,8 +53,10 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
   enviarConEnter(app);
 
   function pintar({ equipos, sinEquipo }, uid, sala) {
-    sitioMando.innerHTML = esMando(sala.meta, uid)
-      ? htmlPanelMando(null, sala, { uid, abierto, enviando: mandando || ocupado }) : '';
+    // Solo si cambia: la sala avisa en cada cambio de conexión, y repintar el panel perdería un toque.
+    const panel = esMando(sala.meta, uid) ? htmlPanelMando(null, sala, { uid, abierto, enviando: mandando }) : '';
+    if (panel !== panelPintado) sitioMando.innerHTML = panel;
+    panelPintado = panel;
     const mio = equipos.find((e) => e.miembros.some((m) => m.uid === uid));
     const yo = [...equipos.flatMap((e) => e.miembros), ...sinEquipo].find((m) => m.uid === uid);
     estado.textContent = mio ? `Juegas en ${mio.nombre}` : 'Elige tu equipo';
@@ -76,7 +79,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     if (ocupado) return;
     ocupado = true;
     fallo.textContent = '';
-    app.querySelectorAll('button, md-filled-button').forEach((b) => { b.disabled = true; });
+    app.querySelectorAll('.opciones-equipo button, .crear-equipo md-filled-button').forEach((b) => { b.disabled = true; });
     try {
       await accion();
     } catch (error) {
@@ -85,7 +88,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar } = {}) {
     } finally {
       ocupado = false;
       if (montada) {
-        app.querySelector('md-filled-button').disabled = false;
+        app.querySelector('.crear-equipo md-filled-button').disabled = false;
         if (ultima) ultima();
       }
     }

@@ -41,7 +41,7 @@ export function crear({ equipos, meta, canciones }, azar) {
   const g = {
     equipos: equipos.map(equipoNuevo),
     meta, mazo: barajar(canciones, azar), descartes: [],
-    turno: 0, ronda: 1, fase: 'colocar', carta: null,
+    turno: 0, ronda: 1, turnos: 0, fase: 'colocar', carta: null,
     pos: null, retos: [], resultado: null, ganador: null,
   };
   g.equipos.forEach(e => e.linea.push(robarCarta(g)));
@@ -67,7 +67,12 @@ export function anadirEquipo(g, { id, nombre }) {
   return true;
 }
 
+// R13: turnos cuenta los cambios de turno de la partida; nunca se repite, así una orden de pasar el turno
+// dice a cuál se refiere. Las partidas guardadas antes de tenerlo empiezan en 0.
+export const numeroTurno = g => g.turnos ?? 0;
+
 function avanzarTurno(g) {
+  g.turnos = numeroTurno(g) + 1;
   g.turno = (g.turno + 1) % g.equipos.length;
   if (g.turno === 0) g.ronda++;
 }

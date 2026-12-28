@@ -204,6 +204,11 @@ test('datos de una acción: solo los campos previstos', async () => {
   await assertFails(enviar({ datos: { carta: 'x'.repeat(41) } }));
   await assertFails(enviar({ datos: { carta: true } }));
   await assertFails(enviar({ datos: { carta: 1, basura: 'x' } }));
+  // R13: el turno que quiere pasar pasarTurno.
+  await assertSucceeds(enviar({ datos: { turno: 7 } }));
+  await assertFails(enviar({ datos: { turno: '7' } }));
+  await assertFails(enviar({ datos: { turno: true } }));
+  await assertFails(enviar({ datos: { turno: { n: 7 } } }));
   await assertFails(enviar({ datos: { pos: 2, basura: 'x' } }));
   await assertFails(enviar({ datos: 'x'.repeat(1000) }));
   await assertFails(enviar({ datos: { pos: 'x'.repeat(1000) } }));

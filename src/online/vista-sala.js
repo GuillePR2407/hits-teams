@@ -167,7 +167,12 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       }
       if (pedido) return;
       pedido = true;
-      registrarToken(c, token).catch((e) => console.error('No se ha podido pedir el mando', e));
+      registrarToken(c, token).catch((e) => {
+        console.error('No se ha podido pedir el mando', e);
+        if (!montada) return;
+        pedido = false; // se vuelve a pedir con el siguiente cambio de la sala
+        crearAviso(contenedor)('No se ha podido pedir el mando');
+      });
     }
 
     // Mientras se entra no se repinta: Firebase adelanta el nodo antes de que el servidor lo acepte,

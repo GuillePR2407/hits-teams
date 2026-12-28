@@ -20,7 +20,8 @@ const resultado = hecho => (hecho ? bien : mal('no-permitido'));
 const huecoValido = (g, pos) => Number.isInteger(pos) && pos >= 0 && pos <= R.activo(g).linea.length;
 
 function deMando(g, tipo, datos) {
-  if (tipo === 'pasarTurno') return resultado(R.pasarTurno(g));
+  // R13: con el turno que quiere pasar; si ya ha pasado (dos mandos, o mando y pantalla), no se pasa otro.
+  if (tipo === 'pasarTurno') return datos.turno === R.numeroTurno(g) ? resultado(R.pasarTurno(g)) : mal('turno-viejo');
   if (tipo === 'siguiente') return resultado(R.siguiente(g, datos.acierto === true));
   // R.revelar no comprueba la fase.
   if (g.fase !== 'retos') return mal('no-permitido');

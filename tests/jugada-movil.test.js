@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as R from '../src/juego-anio/reglas.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
 import { aPublico } from '../src/online/partida-anio.js';
-import { ESPERA_MS, crearCandado, queHago } from '../src/online/movil/jugada.js';
+import { ESPERA_MS, crearCandado, datosJugada, queHago } from '../src/online/movil/jugada.js';
 import { htmlPartidaMovil } from '../src/online/movil/partida.js';
 
 const sinAzar = () => 0.5;
@@ -190,4 +190,33 @@ describe('HTML del móvil', () => {
     expect(html).toContain('Mira la pantalla de la sala');
     expect(html).not.toContain('empezando');
   });
+});
+
+describe('datos de una jugada', () => {
+  const p = publico(partida());
+  test('jugando por mi equipo no lleva comoEquipo', () => {
+    expect(datosJugada('confirmar', p, { pos: 1 })).toEqual({ pos: 1 });
+    expect(datosJugada('retar', p, { pos: 0, jugandoPor: null })).toEqual({ pos: 0 });
+    expect(datosJugada('comprar', p, { pos: 1 })).toEqual({});
+  });
+  test('jugando por otro equipo (mando) añade comoEquipo', () => {
+    expect(datosJugada('confirmar', p, { pos: 1, jugandoPor: 'e1' })).toEqual({ pos: 1, comoEquipo: 'e1' });
+    expect(datosJugada('comprar', p, { jugandoPor: 'e1' })).toEqual({ comoEquipo: 'e1' });
+  });
+  test('saltar siempre lleva la carta que suena (R12)', () => {
+    expect(datosJugada('saltar', p, { pos: 1 })).toEqual({ carta: p.carta.id });
+    expect(datosJugada('saltar', p, { jugandoPor: 'e1' })).toEqual({ carta: p.carta.id, comoEquipo: 'e1' });
+  });
+});
+
+test('revelada: con el mando se marca abajo, en Anfitrión; sin él, en la pantalla', () => {
+  const g = partida();
+  R.confirmar(g, 0);
+  R.revelar(g);
+  const p = publico(g);
+  const q = queHago(p, 'e0');
+  const conMando = htmlPartidaMovil(p, q, { mando: true });
+  expect(conMando).toContain('Márcalo abajo, en Anfitrión');
+  expect(conMando).not.toContain('En la pantalla se marca');
+  expect(htmlPartidaMovil(p, q, {})).toContain('En la pantalla se marca');
 });

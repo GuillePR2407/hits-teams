@@ -308,6 +308,14 @@ describe('acciones', () => {
     expect(anfitrion.g().fase).toBe('retos');
   });
 
+  test('R13: dos pasarTurno del mismo turno (dos mandos, o mando y pantalla) solo pasan uno', async () => {
+    const { repo, anfitrion } = await empezada();
+    await repo.enviar(['m1', 'pasarTurno', { turno: 0 }]);
+    anfitrion.accionLocal('pasarTurno', { turno: 0 });
+    await esperar();
+    expect(anfitrion.g().turno).toBe(1);
+  });
+
   test('accionLocal: la pantalla actúa como mando', async () => {
     const { repo, anfitrion, alCambiar } = await empezada();
     alCambiar.mockClear();
@@ -630,7 +638,7 @@ describe('expulsar', () => {
     anfitrion.accionLocal('expulsar', { uid: 'm1' });
     expect(repo.sala.meta.mandos.m1).toBeUndefined();
     await repo.cambiarSala((s) => { s.jugadores.m1 = { nombre: 'Mando', conectado: true }; });
-    await repo.enviar(['m1', 'pasarTurno']);
+    await repo.enviar(['m1', 'pasarTurno', { turno: 0 }]);
     expect(anfitrion.g().turno).toBe(0);
   });
 

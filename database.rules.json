@@ -78,6 +78,8 @@
               "comoEquipo": { ".validate": "newData.isString() && newData.val().length <= 40" },
               // R12: la carta que quiere cambiar saltar (su id de iTunes).
               "carta": { ".validate": "newData.isNumber() || (newData.isString() && newData.val().length <= 40)" },
+              // R13: el turno que quiere pasar pasarTurno (el contador de turnos de la partida).
+              "turno": { ".validate": "newData.isNumber()" },
               // Un campo nuevo de una acción (p. ej. "texto" en la fase 2) se añade aquí, con su tope.
               "$otro": { ".validate": false }
             },

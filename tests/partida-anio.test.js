@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import * as R from '../src/juego-anio/reglas.js';
 import { aPublico, crearPartida, deserializar, procesarAccion, serializar } from '../src/online/partida-anio.js';
 
 const canciones = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, year: 1960 + i, title: `t${i}`, artist: 'a', audio: `u${i}` }));
@@ -70,17 +71,29 @@ test('revelar y siguiente solo con mando y en su fase', () => {
 
 test('el mando juega por un equipo ausente con comoEquipo', () => {
   const g = nueva();
-  expect(hacer(g, 'u1', 'pasarTurno', {}, mando).ok).toBe(true);
+  expect(hacer(g, 'u1', 'pasarTurno', { turno: 0 }, mando).ok).toBe(true);
   expect(hacer(g, 'u1', 'confirmar', { pos: 0, comoEquipo: 'b' }).ok).toBe(false);
   expect(hacer(g, 'u1', 'confirmar', { pos: 0, comoEquipo: 'b' }, mando)).toEqual({ ok: true });
 });
 
 test('pasarTurno solo con mando', () => {
   const g = nueva();
-  expect(hacer(g, 'u1', 'pasarTurno')).toEqual({ ok: false, motivo: 'solo-mando' });
+  expect(hacer(g, 'u1', 'pasarTurno', { turno: 0 })).toEqual({ ok: false, motivo: 'solo-mando' });
   expect(g.turno).toBe(0);
-  expect(hacer(g, 'u1', 'pasarTurno', undefined, mando)).toEqual({ ok: true });
+  expect(hacer(g, 'u1', 'pasarTurno', { turno: 0 }, mando)).toEqual({ ok: true });
   expect(g.turno).toBe(1);
+});
+
+test('R13: pasarTurno lleva el turno; dos con el mismo turno solo pasan uno', () => {
+  const g = nueva();
+  expect(hacer(g, 'm', 'pasarTurno', { turno: 0 }, mando)).toEqual({ ok: true });
+  expect(hacer(g, 'm', 'pasarTurno', { turno: 0 }, mando)).toEqual({ ok: false, motivo: 'turno-viejo' });
+  expect([g.turno, R.numeroTurno(g)]).toEqual([1, 1]);
+  // Sin turno, o con otra cosa, tampoco.
+  expect(hacer(g, 'm', 'pasarTurno', {}, mando)).toEqual({ ok: false, motivo: 'turno-viejo' });
+  expect(hacer(g, 'm', 'pasarTurno', { turno: '1' }, mando)).toEqual({ ok: false, motivo: 'turno-viejo' });
+  expect(hacer(g, 'm', 'pasarTurno', { turno: 1 }, mando)).toEqual({ ok: true });
+  expect(g.turno).toBe(0);
 });
 
 test('saltar y comprar', () => {

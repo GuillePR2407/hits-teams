@@ -7,7 +7,7 @@ import { color, decada, htmlFichas, htmlLinea, nombreHueco } from '../../ui/line
 import { htmlGanador, htmlLineaRetos, htmlRanking, veredicto } from '../../ui/anio.js';
 import { enviarAccion, escucharSala } from '../repo.js';
 import { esMando } from '../sala.js';
-import { crearCandado, queHago } from './jugada.js';
+import { crearCandado, datosJugada, queHago } from './jugada.js';
 import { accionesMando, equipoJugadoPor, htmlPanelMando } from './mando.js';
 
 const huecoQuieto = () => '<span class="hueco quieto" aria-hidden="true"></span>';
@@ -90,7 +90,8 @@ function htmlEsperar(p, q) {
     ${htmlMiLinea(p, q)}`;
 }
 
-function htmlRevelada(p, q) {
+// Con el mando, el acierto de título y artista se marca en su panel, más abajo.
+function htmlRevelada(p, q, mando) {
   const c = p.carta;
   const mia = q.mio >= 0 ? p.equipos[q.mio] : null;
   const portada = url(c.portada);
@@ -99,7 +100,9 @@ function htmlRevelada(p, q) {
         <span class="grande display-large">${c.year}</span></div>
       <p class="tema title-large">${esc(c.title)}<br><span class="artista">${esc(c.artist)}</span></p>
     </section>
-    ${htmlTitulo(esc(veredicto(p)), `En la pantalla se marca si ${esc(R.activo(p).nombre)} dijo bien el título y el artista.`)}
+    ${htmlTitulo(esc(veredicto(p)), mando
+    ? `Márcalo abajo, en Anfitrión: ¿${esc(R.activo(p).nombre)} dijo bien el título y el artista?`
+    : `En la pantalla se marca si ${esc(R.activo(p).nombre)} dijo bien el título y el artista.`)}
     ${mia ? `<h2 class="title-medium linea-de">Vuestra línea</h2>${htmlLinea(mia.linea, null, mia.linea.find((x) => x.id === c.id))}`
       : `<p class="nota">${notaSinEquipo(q)}</p>`}`;
 }
@@ -108,16 +111,17 @@ const htmlFinal = (p) => `<section class="final">${htmlGanador(p)}
     <p class="nota">La revancha o la vuelta a la sala de espera se eligen en la pantalla.</p></section>
     ${htmlRanking(p)}`;
 
-// El HTML de la vista. estado: { elegido (hueco de este móvil o null), enviando (candado cerrado) }.
+// El HTML de la vista. estado: { elegido (hueco de este móvil o null), enviando (candado cerrado), mando
+// (este móvil lleva el panel del anfitrión) }.
 export function htmlPartidaMovil(p, q, estado = {}) {
-  const { elegido = null, enviando = false } = estado;
+  const { elegido = null, enviando = false, mando = false } = estado;
   const cuerpo = {
     // Sin publico: la partida está empezando o volviendo a la sala de espera.
     cargando: () => htmlTitulo('Mira la pantalla de la sala'),
     colocar: () => htmlColocar(p, q, { elegido, enviando }),
     retar: () => htmlRetar(p, q, { elegido, enviando }),
     esperar: () => htmlEsperar(p, q),
-    revelada: () => htmlRevelada(p, q),
+    revelada: () => htmlRevelada(p, q, mando),
     final: () => htmlFinal(p),
   }[q.vista]();
   return `${q.vista === 'cargando' ? '' : htmlMiEquipo(p, q)}${cuerpo}`;
@@ -164,7 +168,7 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     const habia = app.contains(document.activeElement);
     const antes = habia ? document.activeElement.closest('[data-a]')?.dataset : null;
     const enviando = candado.cerrado();
-    app.innerHTML = htmlPartidaMovil(p, q, { elegido, enviando })
+    app.innerHTML = htmlPartidaMovil(p, q, { elegido, enviando, mando })
       + (mando ? htmlPanelMando(p, sala, { uid, equipo: equipoId, jugandoPor, abierto, enviando }) : '');
     if (!habia) return;
     const mismo = antes && [...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => x.dataset.v === antes.v);
@@ -185,8 +189,7 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
     });
   }
 
-  // Una jugada; con el mando, jugando por otro equipo, lleva comoEquipo.
-  const jugar = (tipo, datos = {}) => enviar(tipo, jugandoPor ? { ...datos, comoEquipo: jugandoPor } : datos);
+  const jugar = (tipo) => enviar(tipo, datosJugada(tipo, p, { pos: elegido, jugandoPor }));
 
   // Expulsar no cambia la partida (no llega publico nuevo): va sin candado.
   function expulsar(d) {
@@ -198,10 +201,9 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
 
   const acciones = {
     hueco: (d) => { elegido = Number(d.v); pintar(); },
-    confirmar: () => elegido != null && jugar('confirmar', { pos: elegido }),
-    retar: () => elegido != null && jugar('retar', { pos: elegido }),
-    // R12: con la carta que suena; si ya ha cambiado, el anfitrión no cobra otra ficha.
-    saltar: () => q.saltar && jugar('saltar', { carta: p.carta.id }),
+    confirmar: () => elegido != null && jugar('confirmar'),
+    retar: () => elegido != null && jugar('retar'),
+    saltar: () => q.saltar && jugar('saltar'),
     comprar: () => q.comprar && jugar('comprar'),
     // El mando: lo que haría la pantalla, con el mismo candado que las jugadas.
     ...accionesMando(c, enviar),
@@ -211,7 +213,7 @@ export function montarPartidaMovil(contenedor, c, uid, { alFallar } = {}) {
   app.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');
     if (!b || b.disabled || !acciones[b.dataset.a]) return;
-    acciones[b.dataset.a](b.dataset);
+    acciones[b.dataset.a](b.dataset, p);
   });
   // Plegar el panel no repinta; el siguiente repintado lo deja igual. toggle no burbujea: en captura.
   app.addEventListener('toggle', (ev) => {

@@ -109,7 +109,8 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
 
   const acciones = {
     audio: () => musica.alternar(),
-    pasar: () => anfitrion.accionLocal('pasarTurno'),
+    // R13: con el turno que se ve, como el mando.
+    pasar: () => anfitrion.accionLocal('pasarTurno', { turno: R.numeroTurno(g) }),
     revelar: () => anfitrion.accionLocal('revelar'),
     siguiente: (d) => anfitrion.accionLocal('siguiente', { acierto: d.v === '1' }),
     revancha: () => despues('revancha', anfitrion.revancha, {

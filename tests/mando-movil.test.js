@@ -109,14 +109,14 @@ describe('acciones del mando', () => {
     await a['m-revelar']({});
     await a['m-acierto']({ v: '1' });
     await a['m-acierto']({ v: '0' });
-    await a['m-pasar']({});
+    await a['m-pasar']({}, { turnos: 4 });
     await a['m-expulsar']({ v: 'u2' });
     expect(enviar.mock.calls).toEqual([
       ['empezar', {}],
       ['revelar', {}],
       ['siguiente', { acierto: true }],
       ['siguiente', { acierto: false }],
-      ['pasarTurno', {}],
+      ['pasarTurno', { turno: 4 }],
       ['expulsar', { uid: 'u2' }],
     ]);
   });

@@ -62,6 +62,20 @@ test('pasarTurno avanza al siguiente equipo y conserva la carta', () => {
   assert.strictEqual(g.ronda, 2);
 });
 
+test('cada cambio de turno sube el contador de turnos (R13), también al pasar a la siguiente carta', () => {
+  const g = dosEquipos();
+  assert.strictEqual(R.numeroTurno(g), 0);
+  R.pasarTurno(g);
+  assert.strictEqual(R.numeroTurno(g), 1);
+  R.confirmar(g, 0);
+  R.revelar(g);
+  R.siguiente(g, false);
+  assert.strictEqual(R.numeroTurno(g), 2);
+  // Una partida guardada antes del contador empieza en 0.
+  delete g.turnos;
+  assert.strictEqual(R.numeroTurno(g), 0);
+});
+
 test('pasarTurno solo en fase colocar', () => {
   const g = dosEquipos();
   R.confirmar(g, 0);

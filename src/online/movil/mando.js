@@ -74,14 +74,15 @@ export function htmlPanelMando(p, sala, { uid = null, equipo = null, jugandoPor 
     </details>`;
 }
 
-// Los botones del panel, por su data-a; cada uno recibe el dataset del botón y devuelve la promesa del
-// envío. enviar(tipo, datos) es enviarAccion, o el de la vista (con su candado).
+// Los botones del panel, por su data-a; cada uno recibe el dataset del botón y el publico que se ve, y
+// devuelve la promesa del envío. enviar(tipo, datos) es enviarAccion, o el de la vista (con su candado).
 export function accionesMando(c, enviar = (tipo, datos) => enviarAccion(c, tipo, datos)) {
   return {
     'm-empezar': () => enviar('empezar', {}),
     'm-revelar': () => enviar('revelar', {}),
     'm-acierto': (d) => enviar('siguiente', { acierto: d.v === '1' }),
-    'm-pasar': () => enviar('pasarTurno', {}),
+    // R13: con el turno que se ve; si ya ha pasado, el anfitrión no pasa otro.
+    'm-pasar': (_, p) => enviar('pasarTurno', { turno: R.numeroTurno(p) }),
     'm-expulsar': (d) => enviar('expulsar', { uid: d.v }),
   };
 }
