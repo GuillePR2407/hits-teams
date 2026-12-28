@@ -31,9 +31,10 @@ export function queHago(p, equipoId) {
 }
 
 // Los datos de una jugada: el hueco (confirmar, retar) o la carta que suena (saltar, R12: si ya no es esa,
-// el anfitrión no cobra otra ficha). Con el mando jugando por otro equipo, además comoEquipo.
-export function datosJugada(tipo, p, { pos = null, jugandoPor = null } = {}) {
-  const datos = tipo === 'saltar' ? { carta: p.carta.id } : tipo === 'confirmar' || tipo === 'retar' ? { pos } : {};
+// el anfitrión no cobra otra ficha). Con el mando jugando por otro equipo, además comoEquipo. carta: la que
+// se veía al pintar el botón, si no es la de p (la pantalla, que repinta antes del segundo toque).
+export function datosJugada(tipo, p, { pos = null, jugandoPor = null, carta = p?.carta?.id } = {}) {
+  const datos = tipo === 'saltar' ? { carta } : tipo === 'confirmar' || tipo === 'retar' ? { pos } : {};
   return jugandoPor ? { ...datos, comoEquipo: jugandoPor } : datos;
 }
 

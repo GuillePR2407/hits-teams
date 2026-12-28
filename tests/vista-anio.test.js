@@ -2,7 +2,11 @@ import { describe, expect, test } from 'vitest';
 import * as R from '../src/juego-anio/reglas.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
 import { cancionQueSuena, duenoCarta, ocupanteHueco, ordenFinal, puedenRetar, veredicto } from '../src/ui/anio.js';
-import { anuncioAusente, htmlPartida, nadieConectado } from '../src/online/pantalla/partida.js';
+import {
+  MIRAR_MS, anuncioAusente, datosDelBoton, htmlPartida, nadieConectado, recienPintado,
+} from '../src/online/pantalla/partida.js';
+import { procesarAccion } from '../src/online/partida-anio.js';
+import { datosJugada } from '../src/online/movil/jugada.js';
 import { esc } from '../src/ui/html.js';
 
 const sinAzar = () => 0.5;
@@ -180,5 +184,42 @@ describe('pantalla de sala: un equipo sin nadie conectado', () => {
     expect(html).not.toMatch(/data-a="saltar"[^>]*disabled/);
     expect(html).toMatch(/data-a="comprar"[^>]*disabled/);
     expect(html).not.toContain(esc(g.carta.title));
+  });
+});
+
+// R12/R13: accionLocal aplica y repinta al momento, así que lo que se envía es lo que dice el botón tocado,
+// no lo que hay en la partida al tocarlo.
+describe('pantalla de sala: pasar y saltar con lo que se veía', () => {
+  const datosDe = (html, a) => {
+    const [boton] = html.match(new RegExp(`<[^>]*data-a="${a}"[^>]*>`));
+    return Object.fromEntries([...boton.matchAll(/data-(turno|carta)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+  };
+  const comoMando = { equipoDe: () => null, esMando: true };
+
+  test('los botones de pasar llevan el turno pintado, y un segundo toque con ese turno no pasa otro', () => {
+    for (const opciones of [{ ausente: true }, {}, { ausente: true, jugandoPor: true }]) {
+      const g = partida(3);
+      const datos = datosDelBoton(datosDe(htmlPartida(g, opciones), 'pasar'));
+      expect(datos).toEqual({ turno: R.numeroTurno(g) });
+      expect(procesarAccion(g, { uid: null, tipo: 'pasarTurno', datos }, comoMando).ok).toBe(true);
+      expect(procesarAccion(g, { uid: null, tipo: 'pasarTurno', datos }, comoMando)).toEqual({ ok: false, motivo: 'turno-viejo' });
+      expect(g.turno).toBe(1);
+    }
+  });
+
+  test('saltar lleva la carta pintada, y un segundo toque con esa carta no cobra otra ficha', () => {
+    const g = partida();
+    const fichas = g.equipos[0].fichas;
+    const { carta } = datosDelBoton(datosDe(htmlPartida(g, { ausente: true, jugandoPor: true }), 'saltar'));
+    expect(carta).toBe(g.carta.id);
+    const datos = datosJugada('saltar', g, { jugandoPor: 'e0', carta });
+    expect(procesarAccion(g, { uid: null, tipo: 'saltar', datos }, comoMando).ok).toBe(true);
+    expect(procesarAccion(g, { uid: null, tipo: 'saltar', datos }, comoMando)).toEqual({ ok: false, motivo: 'carta-vieja' });
+    expect(g.equipos[0].fichas).toBe(fichas - 1);
+  });
+
+  test('un toque que llega justo después de repintar con otro turno o carta no vale: aún no se ha visto', () => {
+    expect(recienPintado(1000, 1000 + MIRAR_MS - 1)).toBe(true);
+    expect(recienPintado(1000, 1000 + MIRAR_MS)).toBe(false);
   });
 });
