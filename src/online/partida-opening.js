@@ -9,12 +9,15 @@ const bien = { ok: true };
 const mal = motivo => ({ ok: false, motivo });
 const resultado = hecho => (hecho ? bien : mal('rechazada'));
 
-// El mazo ya viene elegido.
-export function crearPartida(participantes, opciones, openings) {
+// El mazo ya viene elegido. Cada canción lleva dónde empieza (inicio, en [0, 1)): con inicio al azar se
+// sortea aquí, en privado; si no, 0. La pantalla lo lee de g y nunca sale a publico. Se copian las canciones:
+// el catálogo es un módulo en caché que la revancha vuelve a usar.
+export function crearPartida(participantes, opciones, openings, azar = Math.random) {
+  const { modo, inicio } = R.opcionesValidas(opciones);
   return R.crear({
     jugadores: participantes.map(({ id, nombre }) => ({ uid: id, nombre })),
-    modo: R.opcionesValidas(opciones).modo,
-    openings,
+    modo,
+    openings: openings.map((o) => ({ ...o, inicio: inicio === 'azar' ? azar() : 0 })),
   });
 }
 
@@ -69,15 +72,15 @@ export function pasarTiempo(g, ahora) {
 }
 
 // Lo que ven todos: sin mazo, y sin la respuesta mientras no se revele ni el mando la enseñe a quien responde
-// (P14: un rebote la vuelve a ocultar). Nunca el audio (P11): el nombre del fichero dice el anime (p. ej.
-// AshitaNoJoe2-OP1.ogg); solo suena en la pantalla, que lo lee de g.
+// (P14: un rebote la vuelve a ocultar). Nunca el audio ni el vídeo (P11): el nombre del fichero dice el anime
+// (p. ej. AshitaNoJoe2-OP1.ogg); solo suenan en la pantalla, que los lee de g. Tampoco el inicio sorteado.
 export function aPublico(g) {
   const { mazo, ...publico } = g;
   publico.restantes = mazo.length;
   publico.ranking = R.ranking(g);
   const visible = g.fase === 'revelada' || g.fase === 'final' || (g.fase === 'respondiendo' && g.ronda.solucionVisible);
   if (g.actual) {
-    const { audio, video, ...solucion } = g.actual;
+    const { audio, video, inicio, ...solucion } = g.actual;
     publico.actual = visible ? solucion : { id: g.actual.id };
   }
   return publico;

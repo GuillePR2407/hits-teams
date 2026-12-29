@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import { MARGEN_MS, quitarJugador, anadirJugador } from '../src/juego-opening/reglas.js';
 import { crearPartida, procesarAccion, pasarTiempo, aPublico } from '../src/online/partida-opening.js';
 
@@ -169,4 +169,23 @@ test('la saga no sale en publico antes de revelar', () => {
   expect(JSON.stringify(aPublico(g))).not.toContain('JoJo');
   procesarAccion(g, { tipo: 'revelar', datos: { carta: g.actual.id } }, { esMando: true, ahora: 0 });
   expect(aPublico(g).actual.saga).toEqual(['JoJo']);
+});
+test('crearPartida sortea el inicio de cada canción solo con inicio al azar', () => {
+  const azar = vi.fn().mockReturnValueOnce(0.25).mockReturnValueOnce(0.5).mockReturnValue(0.75);
+  const g = crearPartida(participantes, { inicio: 'azar' }, openings.slice(0, 3), azar);
+  expect([g.actual.inicio, ...g.mazo.map((o) => o.inicio)]).toEqual([0.25, 0.5, 0.75]);
+  const h = crearPartida(participantes, {}, openings.slice(0, 3), azar);
+  expect([h.actual.inicio, ...h.mazo.map((o) => o.inicio)]).toEqual([0, 0, 0]);
+});
+test('publico no lleva ni audio, ni video, ni inicio, en ninguna fase', () => {
+  const g = crearPartida(participantes, { inicio: 'azar' }, openings.map((o) => ({ ...o, video: 'https://v.animethemes.moe/x.webm' })), () => 0.5);
+  expect(aPublico(g).actual).toEqual({ id: g.actual.id });
+  procesarAccion(g, { tipo: 'revelar', datos: { carta: g.actual.id } }, { esMando: true, ahora: 0 });
+  for (const campo of ['audio', 'video', 'inicio']) expect(aPublico(g).actual).not.toHaveProperty(campo);
+  expect(aPublico(g)).not.toHaveProperty('mazo');
+});
+test('crearPartida no toca el catálogo que recibe', () => {
+  const catalogo = openings.map((o) => ({ ...o }));
+  crearPartida(participantes, { inicio: 'azar' }, catalogo, () => 0.5);
+  for (const o of catalogo) expect(o).not.toHaveProperty('inicio');
 });

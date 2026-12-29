@@ -100,6 +100,16 @@ export const mismoControl = (d, antes) => d.v === antes.v && d.respuesta === ant
 
 const textoCuenta = (ms) => `${Math.max(0, Math.ceil(ms / 1000))} s`;
 
+const FRAGMENTO_S = FRAGMENTO_MS / 1000;
+// Dónde empieza a sonar la canción, en segundos: inicio (en [0, 1), de g.actual) a lo largo de lo que deja
+// sitio para un fragmento entero. 0 si no se sabe la duración o inicio no es un número.
+export function puntoDeInicio(inicio, duracion) {
+  if (!Number.isFinite(inicio) || !Number.isFinite(duracion) || duracion <= 0) return 0;
+  return inicio * Math.max(0, duracion - FRAGMENTO_S);
+}
+// Dónde se corta: un fragmento después de donde empieza.
+export const finDelFragmento = (inicio, duracion) => puntoDeInicio(inicio, duracion) + FRAGMENTO_S;
+
 function htmlResponder(g, { marcas, cuenta }) {
   const { turno, pendientes, respuestas, solucionVisible } = g.ronda;
   const nombre = esc(nombreDe(g, turno?.uid));
@@ -192,6 +202,9 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
   let sonando = null; // `${numero}|${id}` del opening puesto en el <audio>
   let sonandoId = null; // y su id, que es la carta de finTiempo
   let fallado = null; // el id cuyo audio no ha cargado
+  let inicioSonando = 0; // el inicio sorteado del opening puesto en el <audio>
+  let arranque = null; // dónde empieza (s); null hasta que se sabe la duración: hasta entonces no suena
+  let corte = null; // y dónde se acaba el fragmento (s)
   let pausadoVisto = null;
   let precarga = null;
 
@@ -204,8 +217,20 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     finEnviado = tramo;
     anfitrion.accionLocal('finTiempo', { carta: id });
   }
-  const pasado = () => musica.audio.ended || musica.audio.currentTime * 1000 >= FRAGMENTO_MS || fallado === sonandoId;
-  musica.audio.addEventListener('timeupdate', () => { if (musica.audio.currentTime * 1000 >= FRAGMENTO_MS) acabar(sonandoId); });
+  // El fragmento cuenta desde donde ha empezado: sin arranque todavía, no se ha acabado.
+  const cortado = () => corte !== null && musica.audio.currentTime >= corte;
+  const pasado = () => musica.audio.ended || cortado() || fallado === sonandoId;
+  musica.audio.addEventListener('timeupdate', () => { if (cortado()) acabar(sonandoId); });
+  // Con la duración ya se sabe dónde empieza: se salta ahí y, si no está en pausa, suena. Solo una vez por
+  // opening puesto: pausar y seguir (al pulsar) no vuelve a saltar. Al recargar, inicio sigue en g y vuelve
+  // al mismo punto.
+  musica.audio.addEventListener('loadedmetadata', () => {
+    if (!montada || arranque !== null || !musica.audio.getAttribute('src')) return;
+    arranque = puntoDeInicio(inicioSonando, musica.audio.duration);
+    corte = finDelFragmento(inicioSonando, musica.audio.duration);
+    musica.audio.currentTime = arranque;
+    if (g?.reproduciendo?.pausado === false) musica.sonar();
+  });
   musica.audio.addEventListener('ended', () => acabar(sonandoId));
   musica.audio.addEventListener('error', () => {
     if (!musica.audio.getAttribute('src')) return;
@@ -222,13 +247,17 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
       sonandoId = g.actual?.id ?? null;
       fallado = null; // el mismo opening otra vez (revancha) se vuelve a intentar
       pausadoVisto = null;
+      inicioSonando = g.actual?.inicio ?? 0;
+      arranque = null;
+      corte = null;
       musica.poner(g.actual?.audio);
     }
     const pausado = g.reproduciendo?.pausado !== false;
     if (pausado !== pausadoVisto) {
       pausadoVisto = pausado;
       if (pausado) musica.audio.pause();
-      else if (g.actual?.audio) musica.sonar();
+      // Sin arranque, suena loadedmetadata: así no se oye el principio ni un instante.
+      else if (g.actual?.audio && arranque !== null) musica.sonar();
     }
     // En final no hay siguiente: no se descarga uno que no va a sonar.
     const siguiente = g.fase === 'final' ? null : (g.mazo?.[0]?.audio ?? null);
