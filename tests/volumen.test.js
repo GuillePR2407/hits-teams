@@ -10,7 +10,7 @@ test('leerVolumen: lo guardado, recortado a 0–100; 80 si no hay nada o no vale
   expect(leerVolumen(almacen({ 'hits:volumen': '-4' }))).toBe(0);
   expect(leerVolumen(almacen({ 'hits:volumen': '42.6' }))).toBe(43);
   expect(leerVolumen(almacen({ 'hits:volumen': 'mucho' }))).toBe(80);
-  expect(leerVolumen(undefined)).toBe(80);
+  expect(leerVolumen(null)).toBe(80);
   expect(leerVolumen({ getItem: () => { throw new Error('SecurityError'); } })).toBe(80);
 });
 
