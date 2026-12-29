@@ -1,4 +1,4 @@
-# Dónde nos hemos quedado (28-12-2026)
+# Dónde nos hemos quedado (29-12-2026)
 
 Este documento es para retomar el trabajo. Resume qué está hecho, qué falta y qué decisiones hay tomadas.
 
@@ -61,6 +61,30 @@ Qué hay:
 - Siguen sin pruebas a nivel de DOM.
 - Al crear la sala aparece a veces un 400 en la consola, probablemente el emulador de Auth con un usuario anónimo viejo. Es inofensivo.
 
+## Mejoras de Adivina el opening (#24–#33): hechas en la rama `mejoras-opening`
+
+Pedidas el 29-12 tras jugar con amigos. Diseño: [specs/2026-12-29-mejoras-opening-design.md](specs/2026-12-29-mejoras-opening-design.md) · plan: [plans/2026-12-29-mejoras-opening.md](plans/2026-12-29-mejoras-opening.md).
+
+- Las 10 tareas están hechas y revisadas, con revisión final de la rama, una tanda de arreglos y su revisión. Las issues #24–#33 están cerradas y en Hecho.
+- **Pruebas al cierre:** `npm test` 396 ✅ · `npm run test:db` 51 ✅ · `npm run build` ✅ · prueba en Chrome con el emulador ✅.
+- **Falta:** juntar la rama con main y publicar, con el visto bueno del usuario. No hace falta desplegar reglas.
+
+Qué hay:
+- **Catálogo por años:** `src/juego-opening/anios/AAAA.json` (2575 canciones de 714 animes, openings y endings, con vídeo) y `indice.json` para el recuento del formulario. Se regenera con `node herramientas/generar-openings.js`.
+- **Crear sala:** años desde/hasta (1980–hoy), solo openings / openings y endings / solo endings, solo conocidos / todos, inicio desde el principio o al azar, y número de canciones. Muestra cuántos animes hay y no deja crear si no hay bastantes.
+- **Variedad:** cada canción sale de una franquicia elegida al azar; se cuentan unas 20 por año (10 antes de 2000).
+- **Saga:** acertar «JoJo» o «Attack on Titan» vale como anime aunque la canción sea de otra temporada.
+- **Al revelar:** «Opening N» / «Ending N» y el vídeo de fondo sin sonido, oscurecido y sincronizado. Si el vídeo de AnimeThemes falla (pasa a menudo), no se muestra y ya está.
+- **Modo escrita:** lo escrito se envía solo medio segundo antes del final; la cuenta va con la hora del servidor.
+- **Jugar en esta pestaña:** desde el navegador de la pantalla, otra pestaña puede entrar como jugador con una identidad propia solo para esa sala.
+- **Volumen:** barra en la pantalla de sala (80 por defecto, se recuerda). En iPhone/iPad no hace nada: Safari no deja cambiar el volumen.
+
+Pendientes menores (aceptados en la revisión final):
+- Con inicio al azar, más o menos 1 de cada 6 veces quedan menos de 10 s de canción al revelar.
+- Si la pestaña de jugador está en la misma ventana que la pantalla, Chrome ralentiza la pantalla oculta: mejor otra ventana.
+- Una sala creada antes de publicar hace la revancha con las opciones por defecto nuevas.
+- Sin probar en iPhone/iPad: que la canción arranque (hay un aviso «Toca para activar el sonido» como respaldo).
+
 Después viene la fase 3, listas de YouTube (#19–#23). Su plan aún no está escrito.
 
 ## Decisiones tomadas por el usuario
@@ -75,7 +99,9 @@ Después viene la fase 3, listas de YouTube (#19–#23). Su plan aún no está e
   - el primero que pulsa responde;
   - puntos: canción 2, artista 1, anime 3;
   - dos modos: "hablada", en la que el anfitrión marca ✓, y "escrita", con autocompletado y corrección tolerante, en la que el anfitrión puede corregir;
-  - **la época se elige al crear la sala**: Todas (2000–hoy), 2000s, 2010s, 2020s, y Clásicos (1980–1999) si hay bastantes;
+  - **los años se eligen al crear la sala** (desde/hasta; antes eran épocas);
+  - **el anfitrión juega desde otra pestaña** como un jugador más;
+  - **vídeo de fondo al revelar**, sin sonido, mientras sigue el audio;
   - **se puede jugar desde 1 jugador**;
   - **en el modo escrita hay 20 s para responder**.
 
