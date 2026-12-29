@@ -8,6 +8,18 @@ Este documento es para retomar el trabajo. Resume qué está hecho, qué falta y
 - **Guía de Firebase:** [../guia-firebase.md](../guia-firebase.md)
 - **Kanban:** <https://github.com/users/GuillePR2407/projects/7>
 
+## Próxima sesión: por dónde seguir
+
+1. **Publicar las mejoras del opening** (con el visto bueno del usuario):
+   - juntar la rama `mejoras-opening` con main (avance rápido desde b195de2) y subirla;
+   - comprobar que GitHub Pages despliega bien;
+   - no hace falta desplegar reglas de Firebase;
+   - borrar el registro de trabajo `.superpowers/sdd/2026-12-29-mejoras-opening/`.
+2. **Fase 3, listas de YouTube (#19–#23):** primero hay que escribir su plan.
+3. **Preguntas abiertas para el usuario:** las de la fase 2, más abajo.
+
+Todo el trabajo está en el worktree `.claude/worktrees/fase-1-salas`, en la rama `mejoras-opening`.
+
 ## Cómo se trabaja
 
 Cada tarea del plan la implementa un subagente y otro la revisa. Si la revisión encuentra fallos, se corrigen y se revisan otra vez antes de pasar a la siguiente. Al final de cada fase, un revisor lee la rama entera.
