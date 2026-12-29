@@ -27,6 +27,7 @@ let creados;
 beforeEach(() => {
   vi.useFakeTimers();
   creados = [];
+  vi.stubGlobal('localStorage', undefined); // sin él, Node avisa al leer el volumen
   vi.stubGlobal('document', { activeElement: null, createElement: (tipo) => { const el = new Falso(tipo); creados.push(el); return el; } });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
