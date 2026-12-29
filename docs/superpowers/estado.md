@@ -10,15 +10,10 @@ Este documento es para retomar el trabajo. Resume qué está hecho, qué falta y
 
 ## Próxima sesión: por dónde seguir
 
-1. **Publicar las mejoras del opening** (con el visto bueno del usuario):
-   - juntar la rama `mejoras-opening` con main (avance rápido desde b195de2) y subirla;
-   - comprobar que GitHub Pages despliega bien;
-   - no hace falta desplegar reglas de Firebase;
-   - borrar el registro de trabajo `.superpowers/sdd/2026-12-29-mejoras-opening/`.
-2. **Fase 3, listas de YouTube (#19–#23):** primero hay que escribir su plan.
-3. **Preguntas abiertas para el usuario:** las de la fase 2, más abajo.
+1. **Fase 3, listas de YouTube (#19–#23):** primero hay que escribir su plan. Se puede crear una rama nueva desde origin/main.
+2. **Preguntas abiertas para el usuario:** las de la fase 2, más abajo.
 
-Todo el trabajo está en el worktree `.claude/worktrees/fase-1-salas`, en la rama `mejoras-opening`.
+Las mejoras del opening están publicadas (29-12): el main de GitHub está en a12cae8 y GitHub Pages se ha desplegado bien. El trabajo se hace en el worktree `.claude/worktrees/fase-1-salas`. La copia local de main, en la carpeta principal del proyecto, se quedó en la fase 1 (5788ffc); el main bueno es el de GitHub.
 
 ## Cómo se trabaja
 
@@ -73,13 +68,13 @@ Qué hay:
 - Siguen sin pruebas a nivel de DOM.
 - Al crear la sala aparece a veces un 400 en la consola, probablemente el emulador de Auth con un usuario anónimo viejo. Es inofensivo.
 
-## Mejoras de Adivina el opening (#24–#33): hechas en la rama `mejoras-opening`
+## Mejoras de Adivina el opening (#24–#33): terminadas y publicadas
 
 Pedidas el 29-12 tras jugar con amigos. Diseño: [specs/2026-12-29-mejoras-opening-design.md](specs/2026-12-29-mejoras-opening-design.md) · plan: [plans/2026-12-29-mejoras-opening.md](plans/2026-12-29-mejoras-opening.md).
 
 - Las 10 tareas están hechas y revisadas, con revisión final de la rama, una tanda de arreglos y su revisión. Las issues #24–#33 están cerradas y en Hecho.
 - **Pruebas al cierre:** `npm test` 396 ✅ · `npm run test:db` 51 ✅ · `npm run build` ✅ · prueba en Chrome con el emulador ✅.
-- **Falta:** juntar la rama con main y publicar, con el visto bueno del usuario. No hace falta desplegar reglas.
+- **Publicado el 29-12:** en el main de GitHub (a12cae8) y en GitHub Pages, sin cambios en las reglas. El registro de trabajo se borró.
 
 Qué hay:
 - **Catálogo por años:** `src/juego-opening/anios/AAAA.json` (2575 canciones de 714 animes, openings y endings, con vídeo) y `indice.json` para el recuento del formulario. Se regenera con `node herramientas/generar-openings.js`.
