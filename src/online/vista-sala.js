@@ -4,7 +4,7 @@ import { ir, reemplazar } from '../router.js';
 import { uidActual } from './firebase.js';
 import * as repo from './repo.js';
 import { ahoraServidor, escucharSala, leerMeta, registrarToken, salir, unirse } from './repo.js';
-import { arrancarAnfitrion } from './anfitrion.js';
+import { arrancarAnfitrion, relojServidor } from './anfitrion.js';
 import { esMando, estadoDeSala, rolEnSala, salaLlena, vistaJugador } from './sala.js';
 import { montarUnirse } from './movil/unirse.js';
 import { montarEsperaMovil } from './movil/espera.js';
@@ -164,7 +164,12 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     };
 
     mostrarEspera();
-    anfitrion = await arrancarAnfitrion(c, repo, { alCambiar, alFallar, alEmpezando, alOtraPestana: pintarOtraPestana });
+    // En la hora del servidor: así turno.limite vale igual en los móviles, que también la cuentan.
+    const reloj = relojServidor(await repo.desfaseServidor());
+    if (!montada || conError) return;
+    anfitrion = await arrancarAnfitrion(c, repo, {
+      alCambiar, alFallar, alEmpezando, alOtraPestana: pintarOtraPestana, reloj,
+    });
     if (!montada || conError) return anfitrion.parar();
     pararAnfitrion = anfitrion.parar;
     if (anfitrion.g()) alCambiar(anfitrion.g()); // recargada con la partida empezada

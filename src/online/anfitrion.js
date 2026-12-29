@@ -16,15 +16,19 @@ const LISTA = { ok: true };
 const no = (motivo) => ({ ok: false, motivo });
 const REINTENTAR_MS = 2000;
 const RELOJ_MS = 100;
-// unref (solo en Node): un bucle que no se para no deja vivo el proceso de las pruebas.
-const RELOJ = {
-  ahora: () => Date.now(),
-  cada: (ms, fn) => {
-    const t = setInterval(fn, ms);
-    t?.unref?.();
-    return () => clearInterval(t);
-  },
-};
+// El reloj en la hora del servidor. desfase: lo que va adelantado (repo.desfaseServidor()). unref (solo en
+// Node): un bucle que no se para no deja vivo el proceso de las pruebas.
+export function relojServidor(desfase) {
+  return {
+    ahora: () => Date.now() + desfase,
+    cada: (ms, fn) => {
+      const t = setInterval(fn, ms);
+      t?.unref?.();
+      return () => clearInterval(t);
+    },
+  };
+}
+const RELOJ = relojServidor(0);
 // Firebase aborta así una transacción enviada si se corta la conexión: puede haberse guardado o no.
 const esCorte = (error) => error?.message === 'disconnect';
 
@@ -487,5 +491,6 @@ export async function arrancarAnfitrion(c, repo, {
     },
     parar,
     g: () => g,
+    ahora: () => reloj.ahora(),
   };
 }

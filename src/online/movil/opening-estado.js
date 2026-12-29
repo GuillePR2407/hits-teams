@@ -103,6 +103,16 @@ export function datosRespuesta(p, campos) {
   return datos;
 }
 
+// La respuesta escrita se envía sola cuando quedan estos ms: así llega antes del límite (con MARGEN_MS de
+// sobra para el viaje).
+export const ENVIO_SOLO_MS = 500;
+
+// Si toca enviar sola la respuesta escrita: se acaba el tiempo, aún no se ha enviado y hay algo escrito
+// (con todo vacío no se envía nada: cuenta como fallo al vencer el turno).
+export function debeEnviarSolo({ restante, campos, enviada }) {
+  return restante <= ENVIO_SOLO_MS && !enviada && Object.values(campos).some((v) => String(v ?? '').trim() !== '');
+}
+
 // Cómo sale cada campo: 'libre' (pendiente), 'acertada' (ya la tiene alguien) u 'oculta' (no se juega: un
 // opening sin intérprete no tiene artista, P4, y en publico no se ve actual.artistas antes de revelar).
 export function estadoParte(ronda, parte) {

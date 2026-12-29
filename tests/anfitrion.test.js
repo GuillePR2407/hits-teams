@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { arrancarAnfitrion } from '../src/online/anfitrion.js';
+import { arrancarAnfitrion, relojServidor } from '../src/online/anfitrion.js';
 import { juegoAnio } from '../src/online/juegos/anio.js';
 import { aPublico, crearPartida } from '../src/online/partida-anio.js';
 import { CANCIONES } from '../src/juego-anio/canciones.js';
@@ -799,4 +799,10 @@ describe('estados coherentes (fix 1)', () => {
     expect(repo.estado).toEqual(guardado);
     expect(repo.estados).toEqual([]);
   });
+});
+
+test('relojServidor suma el desfase del servidor', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000);
+  expect(relojServidor(250).ahora()).toBe(1250); expect(relojServidor(-300).ahora()).toBe(700);
+  vi.restoreAllMocks();
 });

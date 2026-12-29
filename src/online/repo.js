@@ -86,12 +86,16 @@ export async function crearSala({ juego, opciones }) {
   throw ultimoError;
 }
 
-// Hora del servidor, para que un reloj mal puesto no dé por caducada una sala.
-export async function ahoraServidor() {
-  const desfase = await new Promise((ok) => {
+// Lo que va adelantado el reloj del servidor respecto al de este dispositivo, en ms.
+export async function desfaseServidor() {
+  return new Promise((ok) => {
     onValue(nodo('.info/serverTimeOffset'), (s) => ok(s.val() ?? 0), { onlyOnce: true });
   });
-  return Date.now() + desfase;
+}
+
+// Hora del servidor, para que un reloj mal puesto no dé por caducada una sala.
+export async function ahoraServidor() {
+  return Date.now() + await desfaseServidor();
 }
 
 // Presencia: la visita en curso a cada sala. salir() la quita, y lo que siga en vuelo de esa visita

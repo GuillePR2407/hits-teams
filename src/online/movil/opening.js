@@ -3,17 +3,17 @@
 // escrita, quien tiene el turno escribe la respuesta en un formulario con sugerencias del catálogo.
 import { cargarCatalogo, sugerenciasDe } from '../../juego-opening/catalogo.js';
 import { sugerir } from '../../juego-opening/comparar.js';
-import { opcionesValidas, PARTES, TIEMPO_ESCRITA_MS, TIEMPO_HABLADA_MS } from '../../juego-opening/reglas.js';
+import { opcionesValidas, PARTES, TIEMPO_HABLADA_MS } from '../../juego-opening/reglas.js';
 import { crearAviso, enfocar, enviarConEnter } from '../../ui/html.js';
-import { enviarAccion, escucharSala } from '../repo.js';
+import { desfaseServidor, enviarAccion, escucharSala } from '../repo.js';
 import { esMando } from '../sala.js';
 import { claveCorrecciones, claveVista, mismoControl } from '../pantalla/opening.js';
 import { recienPintado } from '../pantalla/partida.js';
 import { crearCandado } from './jugada.js';
 import { accionesMando, htmlPanelMando } from './mando.js';
 import {
-  CATEGORIA, YA_ACERTADA, datosRespuesta, estadoParte, htmlFormularioEscrita, htmlOpeningMovil, htmlSugerencias,
-  queHagoOpening, textoCuenta,
+  CATEGORIA, YA_ACERTADA, datosRespuesta, debeEnviarSolo, estadoParte, htmlFormularioEscrita, htmlOpeningMovil,
+  htmlSugerencias, queHagoOpening, textoCuenta,
 } from './opening-estado.js';
 
 // Las del mando que cambian la partida: todas salvo expulsar.
@@ -55,12 +55,12 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   let marcas = []; // las partes marcadas en el mando antes de "Confirmar"
   let claveMarcas = ''; // la claveVista de esas marcas: al cambiar, se borran
   let claveForm = ''; // la claveTurno del formulario escrito que se ve ('' sin formulario)
-  let formDesde = 0; // cuándo apareció: la cuenta atrás de la escrita va desde aquí, con el reloj de este móvil
   let enviada = ''; // la claveTurno de la respuesta ya enviada: una sola vez por turno
   let sugerencias = null; // las del catálogo (sugerenciasDe), cuando cargue
   let pidiendo = false;
   const sugeridas = {}; // lo pintado en cada caja de sugerencias, para no repintarla si no cambia
   let pintado = { estado: '', mando: '' };
+  let desfase = 0; // lo que va adelantado el servidor (desfaseServidor), para contar en su hora; 0 hasta que llegue
 
   const app = document.createElement('main');
   app.className = 'pantalla-movil partida-movil opening-movil';
@@ -84,19 +84,24 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
     },
   });
 
-  // Lo que me queda para responder, contado en este móvil (su reloj no es el del anfitrión): en escrita, 20 s
-  // desde que aparece el formulario; en hablada, 10 s desde que me toca.
+  // Lo que me queda para responder: en escrita, hasta turno.limite, en la hora del servidor (la del anfitrión);
+  // en hablada, 10 s desde que me toca, contados en este móvil.
   const restante = () => {
     if (q.vista !== 'mi-turno') return 0;
-    if (p.modo === 'escrita') return TIEMPO_ESCRITA_MS - (performance.now() - formDesde);
+    if (p.modo === 'escrita') return (p.ronda.turno?.limite ?? 0) - (Date.now() + desfase);
     return TIEMPO_HABLADA_MS - (performance.now() - vistoDesde);
   };
+  const escribiendo = () => q.vista === 'mi-turno' && p.modo === 'escrita';
+  const campos = () => Object.fromEntries(PARTES.map((parte) => [parte, campo(parte)?.value ?? '']));
   const reloj = setInterval(() => {
+    // Lo escrito sin enviar se envía solo al acabarse el tiempo.
+    if (escribiendo() && debeEnviarSolo({ restante: restante(), campos: campos(), enviada: enviada === claveForm })) enviarRespuesta();
     const el = app.querySelector('[data-cuenta]');
     if (!el) return;
     const texto = textoCuenta(restante());
     if (el.textContent !== texto) el.textContent = texto;
   }, 250);
+  desfaseServidor().then((d) => { desfase = d; }).catch((error) => console.error('No se ha podido leer la hora del servidor', error));
 
   // El catálogo, una vez y solo si se juega en escrita (es un trozo aparte). Si no carga, sin sugerencias.
   function cargarSugerencias() {
@@ -133,7 +138,7 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
       if (!el) continue;
       const como = estadoParte(p.ronda, parte);
       el.closest('.campo-escrita').hidden = como === 'oculta';
-      el.disabled = como !== 'libre';
+      el.disabled = como !== 'libre' || enviada === claveForm;
       el.supportingText = como === 'acertada' ? YA_ACERTADA : '';
       pintarSugerencias(parte);
     }
@@ -176,7 +181,6 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
     const nuevo = turno !== claveForm;
     if (nuevo) {
       claveForm = turno;
-      formDesde = performance.now();
       for (const parte of PARTES) delete sugeridas[parte];
       sitioForm.innerHTML = escribir ? htmlFormularioEscrita(p) : '';
     }
@@ -196,7 +200,7 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
       enfocar(PARTES.map(campo).find((el) => el && !el.disabled && !el.closest('[hidden]')));
       return;
     }
-    if (!habia || app.contains(activo)) return;
+    if (!habia || (app.contains(activo) && !activo.disabled)) return;
     const mismo = foco && [...app.querySelectorAll(`[data-a="${foco.a}"]`)].find((x) => mismoControl(x.dataset, foco));
     enfocar(mismo && !mismo.disabled ? mismo : app.querySelector('h1[tabindex]'));
   }
@@ -256,12 +260,15 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   sitioForm.addEventListener('input', (ev) => {
     if (ev.target?.localName === 'md-outlined-text-field') pintarSugerencias(ev.target.name);
   });
-  // "Enviar" o Enter: lo escrito, una sola vez por turno.
+  // Lo escrito, una sola vez por turno: con "Enviar", Enter o solo al acabarse el tiempo (el reloj).
+  function enviarRespuesta() {
+    if (!p || !escribiendo() || enviada === claveForm || candado.cerrado()) return;
+    enviada = claveForm;
+    enviar('responder', datosRespuesta(p, campos()));
+  }
   sitioForm.addEventListener('submit', (ev) => {
     ev.preventDefault();
-    if (!p || q.vista !== 'mi-turno' || p.modo !== 'escrita' || enviada === claveForm || candado.cerrado()) return;
-    enviada = claveForm;
-    enviar('responder', datosRespuesta(p, Object.fromEntries(PARTES.map((parte) => [parte, campo(parte)?.value ?? '']))));
+    enviarRespuesta();
   });
   // Plegar el panel no repinta; el siguiente repintado lo deja igual. toggle no burbujea: en captura.
   app.addEventListener('toggle', (ev) => {

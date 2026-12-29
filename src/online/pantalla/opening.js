@@ -6,7 +6,7 @@
 // El audio sale de g (anfitrion.g()), nunca de publico (P11: el nombre del fichero dice el anime). El vídeo
 // de fondo al revelar, también.
 import {
-  FRAGMENTO_MS, PARTES, PUNTOS, TIEMPO_HABLADA_MS, candidatos, ranking,
+  FRAGMENTO_MS, PARTES, PUNTOS, TIEMPO_ESCRITA_MS, TIEMPO_HABLADA_MS, candidatos, ranking,
 } from '../../juego-opening/reglas.js';
 import { esc, crearAviso, enfocar } from '../../ui/html.js';
 import { color } from '../../ui/linea.js';
@@ -119,7 +119,7 @@ function htmlResponder(g, { marcas, cuenta }) {
   const marcadas = marcas.filter((p) => pendientes.includes(p));
   return `<section class="responde">
       <h2 class="display-medium">Responde: ${nombre}</h2>
-      <p class="cuenta display-small" data-cuenta>${textoCuenta(cuenta ?? (hablada ? TIEMPO_HABLADA_MS : (turno?.limite ?? 0) - Date.now()))}</p>
+      <p class="cuenta display-small" data-cuenta>${textoCuenta(cuenta ?? (hablada ? TIEMPO_HABLADA_MS : TIEMPO_ESCRITA_MS))}</p>
       ${hablada ? `
         ${solucionVisible ? htmlSolucion(g.actual) : `<div class="acciones"><md-outlined-button data-a="verRespuesta" ${conCarta(g)}>Ver respuesta</md-outlined-button></div>`}
         <p class="title-large">¿Qué ha acertado?</p>
@@ -274,7 +274,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
 
   const restante = () => {
     if (g?.fase !== 'respondiendo') return 0;
-    if (g.modo === 'escrita') return (g.ronda.turno?.limite ?? 0) - Date.now();
+    if (g.modo === 'escrita') return (g.ronda.turno?.limite ?? 0) - (anfitrion.ahora?.() ?? Date.now());
     return TIEMPO_HABLADA_MS - (performance.now() - vistoDesde);
   };
   const reloj = setInterval(() => {

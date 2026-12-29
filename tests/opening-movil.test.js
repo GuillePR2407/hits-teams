@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  datosRespuesta, estadoParte, htmlFormularioEscrita, htmlOpeningMovil, htmlSugerencias, motivoNoCorregir, parteDeOtro,
+  datosRespuesta, debeEnviarSolo, estadoParte, htmlFormularioEscrita, htmlOpeningMovil, htmlSugerencias, motivoNoCorregir, parteDeOtro,
   queHagoOpening,
 } from '../src/online/movil/opening-estado.js';
 import { descartaToque } from '../src/online/movil/opening.js';
@@ -148,4 +148,12 @@ test('los pulsadores llevan un título oculto adonde vuelve el foco', () => {
     [p({ fase: 'pulsado', ventana: { hasta: 1, pulsaciones: [{ uid: 'u1', hora: 1 }] } }), 'u1']]) {
     expect(htmlOpeningMovil(visto, queHagoOpening(visto, uid))).toContain('<h1 class="visualmente-oculto" tabindex="-1">Pulsador</h1>');
   }
+});
+test('debeEnviarSolo: a 0,5 s del límite, con algo escrito y una sola vez', () => {
+  const campos = { cancion: '', artista: ' ', anime: 'Naruto' };
+  expect(debeEnviarSolo({ restante: 600, campos, enviada: false })).toBe(false);
+  expect(debeEnviarSolo({ restante: 500, campos, enviada: false })).toBe(true);
+  expect(debeEnviarSolo({ restante: -200, campos, enviada: false })).toBe(true);
+  expect(debeEnviarSolo({ restante: 400, campos, enviada: true })).toBe(false);
+  expect(debeEnviarSolo({ restante: 400, campos: { cancion: '', artista: '  ', anime: '' }, enviada: false })).toBe(false);
 });
