@@ -3,7 +3,8 @@
 // aquí la pantalla (que es el anfitrión) puntúa lo que se dice en voz alta, corrige a mano lo que ha decidido
 // la regla y pasa de canción. Nunca pulsa ni responde por nadie.
 //
-// El audio sale de g (anfitrion.g()), nunca de publico (P11: el nombre del fichero dice el anime).
+// El audio sale de g (anfitrion.g()), nunca de publico (P11: el nombre del fichero dice el anime). El vídeo
+// de fondo al revelar, también.
 import {
   FRAGMENTO_MS, PARTES, PUNTOS, TIEMPO_HABLADA_MS, candidatos, ranking,
 } from '../../juego-opening/reglas.js';
@@ -14,6 +15,7 @@ import { NOMBRE_PARTE, htmlSolucion, textoResultado } from '../../ui/opening.js'
 import { htmlCorregir } from '../movil/opening-estado.js';
 import { datosDelBoton, recienPintado } from './partida.js';
 import { crearDespues, htmlBotonesFinal } from './final.js';
+import { crearVideoFondo, videoQueToca } from './video-fondo.js';
 
 const NO_REVANCHA = {
   'sin-openings': 'No hay bastantes canciones con las opciones de esta sala.',
@@ -186,6 +188,8 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
   const proxima = document.createElement('audio');
   proxima.preload = 'auto';
   contenedor.append(proxima);
+  // Al revelar, el vídeo de fondo, al compás del audio.
+  const video = crearVideoFondo(contenedor, musica.audio);
   const avisar = crearAviso(contenedor);
 
   let g = null;
@@ -307,6 +311,8 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     app.innerHTML = htmlOpening(g, { codigo, ocupado, marcas, cuenta: restante() });
     if (antes) enfocar([...app.querySelectorAll(`[data-a="${antes.a}"]`)].find((x) => !x.disabled && mismoControl(x.dataset, antes)));
     ajustarAudio();
+    // Solo en revelada: al pasar a la siguiente o a final, se quita y se corta su descarga.
+    video.mostrar(videoQueToca(g));
     pintarAudio();
     if (g.fase === 'sonando' && pasado()) acabar(sonandoId); // p. ej. vuelve a sonar tras una respuesta, ya al final
   }
@@ -353,6 +359,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
       montada = false;
       clearInterval(reloj);
       musica.parar();
+      video.soltar();
       // Pausar no corta la descarga: sin src y con load(), sí.
       soltarAudio(musica.audio);
       soltarAudio(proxima);
