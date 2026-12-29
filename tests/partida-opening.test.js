@@ -98,6 +98,14 @@ test('aPublico no enseña la respuesta antes de tiempo', () => {
   expect(aPublico(h).actual).toEqual(solucion);
   expect(JSON.stringify(aPublico(h))).not.toContain(audio);
 });
+test('publico nunca lleva el audio ni el vídeo, ni revelada', () => {
+  const conVideo = openings.map((o) => ({ ...o, video: `https://v.animethemes.moe/${o.id}.webm` }));
+  const g = crearPartida(participantes, { canciones: 15, modo: 'hablada' }, conVideo);
+  expect(JSON.stringify(aPublico(g))).not.toMatch(/animethemes\.moe/);
+  procesarAccion(g, { tipo: 'revelar', datos: { carta: g.actual.id } }, { esMando: true, ahora: 0 });
+  expect(g.fase).toBe('revelada');
+  expect(JSON.stringify(aPublico(g))).not.toMatch(/animethemes\.moe/);
+});
 test('en la pantalla final corregir se rechaza sin más', () => {
   const g = crearPartida(participantes, { modo: 'escrita' }, openings.slice(0, 1));
   procesarAccion(g, de('u1', 'pulsar', { carta: 1 }, 0), jugador(0)); pasarTiempo(g, 300);

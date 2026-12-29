@@ -77,7 +77,7 @@ export function aPublico(g) {
   publico.ranking = R.ranking(g);
   const visible = g.fase === 'revelada' || g.fase === 'final' || (g.fase === 'respondiendo' && g.ronda.solucionVisible);
   if (g.actual) {
-    const { audio, ...solucion } = g.actual;
+    const { audio, video, ...solucion } = g.actual;
     publico.actual = visible ? solucion : { id: g.actual.id };
   }
   return publico;

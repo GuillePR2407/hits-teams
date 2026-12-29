@@ -80,6 +80,8 @@ test('formasDeSaga', () => {
   expect(formasDeSaga('Monogatari: Second Season')).toEqual(['Monogatari: Second Season', 'Monogatari']);
   expect(formasDeSaga('Fate')).toEqual(['Fate']);
   expect(formasDeSaga("K's: X")).toEqual(["K's: X"]);
+  expect(formasDeSaga("Cat's Eye")).toEqual(["Cat's Eye"]);
+  expect(formasDeSaga('Code:Breaker')).toEqual(['Code:Breaker']);
   expect(formasDeSaga('')).toEqual([]);
 });
 test('saga solo si hay algún nombre distinto del anime', () => {

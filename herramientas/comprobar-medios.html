@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Comprobar audio y vídeo del catálogo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    pre { max-height: 60vh; overflow: auto; background: #f4f4f4; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Comprobar audio y vídeo del catálogo</h1>
+  <p>Comprueba en el navegador las URL de <code>medios-pendientes.json</code> (las escribe <code>generar-openings.js</code>).
+    Al acabar, guarda el resultado y júntalo con <code>node herramientas/generar-openings.js --anotar &lt;archivo&gt;</code>.</p>
+  <p id="estado">Cargando las URL pendientes…</p>
+  <p><a id="descarga" hidden download="medios-resultado.json">Descargar medios-resultado.json</a></p>
+  <pre id="resultado"></pre>
+  <script type="module" src="./comprobar-medios.js"></script>
+</body>
+</html>

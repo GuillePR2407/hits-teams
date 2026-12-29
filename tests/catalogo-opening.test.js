@@ -1,9 +1,9 @@
 import { test, expect } from 'vitest';
 import { EPOCAS, rangoEpoca, enEpoca } from '../src/juego-opening/epocas.js';
-import { elegirMazo, sugerenciasDe } from '../src/juego-opening/catalogo.js';
-import catalogo from '../src/juego-opening/openings.json';
+import { cargarCatalogo, cargarIndice, elegirMazo, sugerenciasDe } from '../src/juego-opening/catalogo.js';
+import { AÑO_MIN, AÑO_ACTUAL, contarFranquicias, cumpleFiltros } from '../src/juego-opening/filtros.js';
 
-const o = (id, anime, anio, franquicia = anime) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg`, franquicia });
+const o = (id, anime, anio, franquicia = anime) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, tipo: 'OP', secuencia: 1, puesto: 1, audio: `https://a.animethemes.moe/${id}.ogg`, franquicia });
 const mini = [o(1, 'A', 2005), o(2, 'A', 2005), o(3, 'B', 2012), o(4, 'C', 2015), o(5, 'D', 1995)];
 
 test('rangoEpoca y enEpoca', () => {
@@ -46,17 +46,30 @@ test('sugerenciasDe: sin repetidos y ordenadas', () => {
                  { ...o(2, 'A', 2011), cancion: 'x ', artistas: ['Y'] }];
   expect(sugerenciasDe(lista)).toEqual({ canciones: ['x'], artistas: ['Y', 'Z'], animes: ['A', 'B', 'Bee'] });
 });
-test('el catálogo: bien formado, ids únicos y cada época con al menos 30 franquicias (Review Focus 6)', () => {
-  expect(new Set(catalogo.map((x) => x.id)).size).toBe(catalogo.length);
-  for (const x of catalogo) {
-    expect(x).toEqual({ id: expect.any(Number), anime: expect.any(String), ingles: x.ingles === null ? null : expect.any(String),
-      sinonimos: expect.any(Array), cancion: expect.any(String), artistas: expect.any(Array), anio: expect.any(Number),
-      secuencia: expect.any(Number), audio: expect.stringMatching(/^https:\/\/a\.animethemes\.moe\/.+\.ogg$/),
-      franquicia: expect.any(String) });
-    expect(x.cancion.trim()).not.toBe('');
-    expect(x.artistas.every((a) => typeof a === 'string' && a.trim() !== '')).toBe(true);
+test('cargarCatalogo carga solo los años del rango, y un año sin archivo no falla', async () => {
+  const pedidos = [];
+  const cargadores = Object.fromEntries([2004, 2005, 2007].map((a) => [`./anios/${a}.json`, async () => { pedidos.push(a); return [{ id: a, anio: a }]; }]));
+  expect(await cargarCatalogo({ desde: 2005, hasta: 2007 }, cargadores)).toEqual([{ id: 2005, anio: 2005 }, { id: 2007, anio: 2007 }]);
+  expect(pedidos.sort()).toEqual([2005, 2007]);
+  expect(await cargarCatalogo({ desde: 2030, hasta: 2031 }, cargadores)).toEqual([]);
+});
+test('el catálogo: bien formado, ids únicos, puestos en su año y el índice cuadra', async () => {
+  const cat = await cargarCatalogo({ desde: AÑO_MIN, hasta: AÑO_ACTUAL });
+  const indice = await cargarIndice();
+  expect(cat.length).toBeGreaterThan(618);
+  expect(new Set(cat.map((x) => x.id)).size).toBe(cat.length);
+  for (const x of cat) {
+    expect(['OP', 'ED']).toContain(x.tipo);
+    expect(x.audio).toMatch(/^https:\/\/a\.animethemes\.moe\/.+\.ogg$/);
+    if ('video' in x) expect(x.video).toMatch(/^https:\/\/v\.animethemes\.moe\/.+\.webm$/);
+    if ('saga' in x) expect(x.saga.length).toBeGreaterThan(0);
+    expect(Number.isInteger(x.puesto) && x.puesto >= 1 && x.puesto <= (x.anio >= 2000 ? 20 : 10)).toBe(true);
+    expect(typeof x.franquicia).toBe('string'); expect(x.cancion.trim()).not.toBe('');
   }
-  for (const clave of Object.keys(EPOCAS)) {
-    expect(new Set(catalogo.filter((x) => enEpoca(x, clave)).map((x) => x.franquicia)).size, clave).toBeGreaterThanOrEqual(30);
+  for (const f of [{ desde: 2000, hasta: AÑO_ACTUAL, tipos: 'op', popularidad: 'conocidos' }, { desde: 1980, hasta: 1999, tipos: 'op', popularidad: 'todos' },
+                   { desde: 2010, hasta: 2012, tipos: 'ed', popularidad: 'conocidos' }, { desde: 1985, hasta: 2024, tipos: 'op-ed', popularidad: 'todos' }]) {
+    expect(contarFranquicias(indice, f), JSON.stringify(f)).toBe(new Set(cat.filter((o) => cumpleFiltros(o, f)).map((o) => o.franquicia)).size);
   }
+  expect(contarFranquicias(indice, { desde: 2000, hasta: AÑO_ACTUAL, tipos: 'op', popularidad: 'conocidos' })).toBeGreaterThanOrEqual(30);
+  expect(contarFranquicias(indice, { desde: 1980, hasta: 1999, tipos: 'op', popularidad: 'todos' })).toBeGreaterThanOrEqual(30);
 });

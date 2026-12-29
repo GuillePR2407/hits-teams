@@ -8,7 +8,7 @@ import { C, esperar, repoFalso } from './apoyo/repo-falso.js';
 
 const LISTA = { ok: true };
 
-const op = (id, anime, anio) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg` });
+const op = (id, anime, anio) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, tipo: 'OP', secuencia: 1, puesto: 1, audio: `https://a.animethemes.moe/${id}.ogg` });
 const CATALOGO = [...Array.from({ length: 8 }, (_, i) => op(i + 1, `A${i}`, 2011 + i)), ...Array.from({ length: 8 }, (_, i) => op(i + 101, `B${i}`, 2001 + i))];
 // Clásicos: la época por defecto ('todas', de 2000 en adelante) no los coge.
 const CLASICOS = [op(201, 'C0', 1986), op(202, 'C1', 1995)];

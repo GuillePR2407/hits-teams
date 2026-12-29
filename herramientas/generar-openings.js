@@ -1,26 +1,41 @@
-// Genera ../src/juego-opening/openings.json con los openings más populares de cada año.
+// Genera el catálogo de Adivina el opening: ../src/juego-opening/anios/AAAA.json (un archivo por año, con
+// los openings y endings de los animes más populares) e ../src/juego-opening/indice.json.
 // Uso: node herramientas/generar-openings.js [--sin-cache]
+//      node herramientas/generar-openings.js --anotar <resultado.json>
 // AniList da la popularidad; la web de AnimeThemes (sus rutas /_next/data, no su API) da los temas y el audio.
 // Va despacio (1 petición por segundo a cada sitio) y guarda las respuestas en herramientas/.cache/.
+// a.animethemes.moe y v.animethemes.moe dan 403 fuera del navegador: medios.json guarda qué audio y vídeo
+// funcionan ('ok' | 'roto'). Lo que falta va a medios-pendientes.json, que se comprueba abriendo
+// herramientas/comprobar-medios.html con npm run dev, y su resultado se junta con --anotar.
+// Los vídeos (.webm) no se verifican: v.animethemes.moe limita las peticiones y casi todos dan error en la
+// comprobación en bloque, aunque cargan al reintentar. Se anotan como 'ok' a mano en el resultado antes de
+// --anotar; en la partida, un vídeo que falla al revelar no se ve y no pasa nada más.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-  datosNext, animesDeTemporada, idAniList, emparejar, openingsDeAnime, consultaAniList, ordenarCatalogo, resumenPorEpoca,
+  datosNext, animesDeTemporada, idAniList, emparejar, temasDeAnime, aplicarMedios, consultaAniList, ordenarCatalogo, indiceDe,
 } from './openings-datos.js';
-import { EPOCAS } from '../src/juego-opening/epocas.js';
+import { AÑO_ACTUAL, AÑO_MIN, contarFranquicias } from '../src/juego-opening/filtros.js';
 
 const ESPERA_PETICION_MS = 1000;
-const MIN_ANIME_POR_EPOCA = 30;
-const POR_ANIO = (anio) => (anio >= 2000 ? 12 : 8);
-const AÑO_ACTUAL = new Date().getFullYear();
+const MIN_FRANQUICIAS = 30;
+const POR_ANIO = (anio) => (anio >= 2000 ? 20 : 10);
+// Los dos rangos que tienen que dar partida: los de por defecto y los clásicos.
+const MINIMOS = [
+  { nombre: 'por defecto (2000–hoy, OP, conocidos)', filtros: { desde: 2000, hasta: AÑO_ACTUAL, tipos: 'op', popularidad: 'conocidos' } },
+  { nombre: 'clásicos (1980–1999, OP, todos)', filtros: { desde: 1980, hasta: 1999, tipos: 'op', popularidad: 'todos' } },
+];
 const USER_AGENT = 'Mozilla/5.0 (compatible; catalogo-openings/1.0)';
 const WEB = 'https://animethemes.moe';
 const ANILIST = 'https://graphql.anilist.co';
 const TEMPORADAS = ['winter', 'spring', 'summer', 'fall'];
-const CLASICOS = EPOCAS.clasicos ?? { desde: 1980, hasta: 1999 };
 
-const OUT = path.join(import.meta.dirname, '..', 'src', 'juego-opening', 'openings.json');
+const CATALOGO = path.join(import.meta.dirname, '..', 'src', 'juego-opening');
+const ANIOS = path.join(CATALOGO, 'anios');
+const INDICE = path.join(CATALOGO, 'indice.json');
+const MEDIOS = path.join(import.meta.dirname, 'medios.json');
+const PENDIENTES = path.join(import.meta.dirname, 'medios-pendientes.json');
 const CACHE = path.join(import.meta.dirname, '.cache');
 const SIN_CACHE = process.argv.includes('--sin-cache');
 
@@ -89,10 +104,12 @@ async function paginaAniList(anio, pagina) {
   return d.data.Page;
 }
 
-async function anio(a, { sinEmparejar, sinOp }) {
+// Los animes más populares del año (POR_ANIO), cada uno con todas sus canciones y su puesto en el año.
+async function anio(a, medios, { sinEmparejar, sinTemas, pendientes }) {
   const lista = [];
   for (const t of TEMPORADAS) lista.push(...animesDeTemporada(await pedirDatos(`year/${a}/${t}`)));
-  const elegidos = [];
+  const temas = [];
+  const series = [];
   const usados = new Set();
   let pagina = 1;
   let page = await paginaAniList(a, pagina);
@@ -111,47 +128,103 @@ async function anio(a, { sinEmparejar, sinOp }) {
       const anime = (await pedirDatos(`anime/${slug}`))?.anime;
       if (!anime) { console.log(`  404 en la página del anime ${slug} (AniList ${m.id})`); continue; }
       if (idAniList(anime) !== m.id) continue;
-      const ops = openingsDeAnime(anime, { media: m });
-      if (!ops.length) { resultado = 'sin-op'; continue; }
+      const r = aplicarMedios(temasDeAnime(anime, { media: m }), medios);
+      r.pendientes.forEach((url) => pendientes.add(url));
+      if (!r.temas.length) { resultado = 'sin-temas'; continue; }
       usados.add(slug);
-      elegidos.push(...ops);
+      temas.push(...r.temas.map((t) => ({ ...t, puesto: usados.size })));
+      series.push(anime.series?.nodes?.[0]?.title?.romaji ?? null);
       resultado = 'ok';
       break;
     }
     const linea = `${a} ${m.id} ${m.title.romaji}`;
     if (resultado === 'sin-emparejar') sinEmparejar.push(linea);
-    else if (resultado === 'sin-op') sinOp.push(linea);
+    else if (resultado === 'sin-temas') sinTemas.push(linea);
   }
-  return { openings: elegidos, animes: usados.size };
+  return { temas, series, animes: usados.size };
+}
+
+const leerJson = (fichero, siNo) => (fs.existsSync(fichero) ? JSON.parse(fs.readFileSync(fichero, 'utf8')) : siNo);
+const conClavesOrdenadas = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+const escribirMedios = (medios) => fs.writeFileSync(MEDIOS, JSON.stringify(conClavesOrdenadas(medios), null, 2) + '\n');
+
+// Junta en medios.json el resultado de comprobar-medios.html ({ [url]: 'ok' | 'roto' }). Sin red.
+function anotar(fichero) {
+  if (!fichero) throw new Error('Uso: node herramientas/generar-openings.js --anotar <resultado.json>');
+  const resultado = JSON.parse(fs.readFileSync(fichero, 'utf8'));
+  const malas = Object.entries(resultado).filter(([url, v]) => !/^https:\/\//.test(url) || (v !== 'ok' && v !== 'roto'));
+  if (malas.length) throw new Error(`El resultado tiene ${malas.length} entradas que no son { url: 'ok' | 'roto' }`);
+  const medios = { ...leerJson(MEDIOS, {}), ...resultado };
+  escribirMedios(medios);
+  const rotas = Object.values(resultado).filter((v) => v === 'roto').length;
+  console.log(`${Object.keys(resultado).length} URL anotadas (${rotas} rotas); medios.json tiene ${Object.keys(medios).length}`);
+}
+
+function escribirCatalogo(catalogo) {
+  fs.mkdirSync(ANIOS, { recursive: true });
+  for (const f of fs.readdirSync(ANIOS)) if (f.endsWith('.json')) fs.rmSync(path.join(ANIOS, f));
+  const porAnio = Map.groupBy(catalogo, (o) => o.anio);
+  for (const [a, temas] of porAnio) {
+    fs.writeFileSync(path.join(ANIOS, `${a}.json`), '[\n' + temas.map((o) => '  ' + JSON.stringify(o)).join(',\n') + '\n]\n');
+  }
+  fs.writeFileSync(INDICE, JSON.stringify(indiceDe(catalogo)) + '\n');
+  fs.rmSync(PENDIENTES, { force: true });
 }
 
 async function main() {
+  const i = process.argv.indexOf('--anotar');
+  if (i >= 0) return anotar(process.argv[i + 1]);
+
+  const medios = leerJson(MEDIOS, {});
   await leerBuildId();
   const todos = [];
-  const fallos = { sinEmparejar: [], sinOp: [] };
-  for (let a = 1980; a <= AÑO_ACTUAL; a++) {
-    const antes = [fallos.sinEmparejar.length, fallos.sinOp.length];
-    const r = await anio(a, fallos);
-    todos.push(...r.openings);
-    console.log(`${a}: ${r.animes} anime, ${r.openings.length} openings, ${fallos.sinEmparejar.length - antes[0]} sin emparejar, ${fallos.sinOp.length - antes[1]} sin OP válido`);
+  const series = [];
+  const animes = new Map(); // año → animes que han entrado
+  const fallos = { sinEmparejar: [], sinTemas: [], pendientes: new Set() };
+  for (let a = AÑO_MIN; a <= AÑO_ACTUAL; a++) {
+    const antes = [fallos.sinEmparejar.length, fallos.sinTemas.length];
+    const r = await anio(a, medios, fallos);
+    todos.push(...r.temas);
+    series.push(...r.series);
+    animes.set(a, r.animes);
+    console.log(`${a}: ${r.animes} anime, ${r.temas.length} canciones, ${fallos.sinEmparejar.length - antes[0]} sin emparejar, ${fallos.sinTemas.length - antes[1]} sin canciones válidas`);
   }
   console.log(`\nNo están en AnimeThemes (sin emparejar, ${fallos.sinEmparejar.length}):`);
   for (const s of fallos.sinEmparejar) console.log(`  ${s}`);
-  console.log(`\nEmparejados, pero sin ningún OP válido (${fallos.sinOp.length}):`);
-  for (const s of fallos.sinOp) console.log(`  ${s}`);
+  console.log(`\nEmparejados, pero sin ninguna canción válida (${fallos.sinTemas.length}):`);
+  for (const s of fallos.sinTemas) console.log(`  ${s}`);
+
+  // Para revisar ALIAS_SAGA: las series que comparten dos animes o más, de mayor a menor.
+  const porSerie = Map.groupBy(series.filter(Boolean), (t) => t);
+  const compartidas = [...porSerie].map(([t, l]) => [t, l.length]).filter(([, n]) => n >= 2)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+  console.log(`\nSeries con dos animes o más (${compartidas.length}):`);
+  for (const [t, n] of compartidas) console.log(`  ${n}  ${t}`);
+
+  if (fallos.pendientes.size) {
+    fs.writeFileSync(PENDIENTES, JSON.stringify([...fallos.pendientes], null, 2) + '\n');
+    console.log(`\nFaltan ${fallos.pendientes.size} URL por comprobar: abre herramientas/comprobar-medios.html`);
+    process.exitCode = 2;
+    return;
+  }
 
   const catalogo = ordenarCatalogo(todos);
-  fs.writeFileSync(OUT, '[\n' + catalogo.map((o) => '  ' + JSON.stringify(o)).join(',\n') + '\n]\n');
-  const resumen = resumenPorEpoca(catalogo, { ...EPOCAS, clasicos: CLASICOS });
-  console.log(`\n${catalogo.length} openings en ${path.relative(process.cwd(), OUT)}`);
-  console.table(resumen);
+  escribirCatalogo(catalogo);
+  const indice = indiceDe(catalogo);
+  const tabla = {};
+  for (const [a, n] of animes) {
+    const del = catalogo.filter((o) => o.anio === a);
+    if (n || del.length) tabla[a] = { anime: n, OP: del.filter((o) => o.tipo === 'OP').length, ED: del.filter((o) => o.tipo === 'ED').length };
+  }
+  console.log(`\n${catalogo.length} canciones (${catalogo.filter((o) => o.tipo === 'OP').length} OP, ${catalogo.filter((o) => o.tipo === 'ED').length} ED) en ${path.relative(process.cwd(), ANIOS)}`);
+  console.table(tabla);
 
   let codigo = 0;
   // El mínimo cuenta franquicias: una partida no repite franquicia (las secuelas cuentan como una).
-  for (const [k, { franquicias }] of Object.entries(resumen)) {
-    if (franquicias >= MIN_ANIME_POR_EPOCA) continue;
-    if (k === 'clasicos') console.log(`Clásicos: ${franquicias} franquicias; quita 'clasicos' de EPOCAS`);
-    else { console.error(`La época ${k} solo tiene ${franquicias} franquicias (mínimo ${MIN_ANIME_POR_EPOCA})`); codigo = 1; }
+  for (const { nombre, filtros } of MINIMOS) {
+    const n = contarFranquicias(indice, filtros);
+    if (n >= MIN_FRANQUICIAS) console.log(`${nombre}: ${n} franquicias`);
+    else { console.error(`${nombre}: solo ${n} franquicias (mínimo ${MIN_FRANQUICIAS})`); codigo = 1; }
   }
   process.exitCode = codigo;
 }
