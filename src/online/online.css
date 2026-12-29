@@ -137,6 +137,19 @@
 .retadores li { display: flex; align-items: center; gap: 12px; }
 .partida-pantalla .barra .codigo { color: var(--md-sys-color-on-surface); }
 
+/* ---------- pantalla de sala: volumen ---------- */
+/* Fijo abajo a la derecha, por encima del vídeo de fondo. La partida le deja sitio al final para que no tape
+   la barra de la sala ni los botones (tampoco con el globo del valor), y el aviso sale por encima de él. */
+.volumen {
+  position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2;
+  display: flex; align-items: center; gap: 4px; height: 48px; padding-inline: 16px 4px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant);
+}
+.volumen svg { width: 24px; height: 24px; flex: none; fill: currentColor; }
+.partida-pantalla:has(~ .volumen) { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+.volumen ~ .aviso { bottom: calc(72px + env(safe-area-inset-bottom)); }
+
 /* ---------- pantalla de sala: Adivina el opening ---------- */
 /* Al revelar, el vídeo del tema de fondo, detrás de todo y oscurecido para que la solución se lea. Aparece
    con un fundido cuando ya se reproduce; el fondo de la pantalla es transparente para que se vea. */

@@ -123,6 +123,7 @@ export function montarPartidaPantalla(contenedor, anfitrion, { codigo } = {}) {
   contenedor.replaceChildren(app);
   const musica = crearReproductor(contenedor, {
     alError: () => avisar('No se pudo reproducir la canción. Revisa la conexión y tocad el disco.'),
+    conVolumen: true,
   });
   const avisar = crearAviso(contenedor);
   const anuncio = document.createElement('p');

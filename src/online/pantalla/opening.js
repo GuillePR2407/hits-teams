@@ -183,7 +183,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
   const app = document.createElement('main');
   app.className = 'pantalla-sala partida-pantalla opening-pantalla';
   contenedor.replaceChildren(app);
-  const musica = crearReproductor(contenedor, { alError: () => avisar(SIN_AUDIO) });
+  const musica = crearReproductor(contenedor, { alError: () => avisar(SIN_AUDIO), conVolumen: true });
   // El siguiente opening, cargándose ya: así empieza sin esperar.
   const proxima = document.createElement('audio');
   proxima.preload = 'auto';

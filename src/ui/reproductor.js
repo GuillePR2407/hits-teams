@@ -1,10 +1,13 @@
 // La música de las pantallas que mira todo el grupo ("Jugar aquí" y la pantalla de sala): el <audio>, la
-// capa "Toca para activar el sonido" si el navegador lo bloquea, y el disco que lo muestra.
+// capa "Toca para activar el sonido" si el navegador lo bloquea, el disco que lo muestra y, en la pantalla de
+// sala, la barra de volumen.
 import { intentarReproducir } from './audio.js';
 import { color } from './linea.js';
+import { aplicarVolumen, guardarVolumen, htmlVolumen, leerVolumen } from './volumen.js';
 
 // Añade el audio y la capa al contenedor. alError: no se ha podido reproducir (no es un bloqueo).
-export function crearReproductor(contenedor, { alError = () => {} } = {}) {
+// conVolumen: añade también la barra de volumen, fuera de lo que se repinta.
+export function crearReproductor(contenedor, { alError = () => {}, conVolumen = false } = {}) {
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   const capa = document.createElement('button');
@@ -12,6 +15,13 @@ export function crearReproductor(contenedor, { alError = () => {} } = {}) {
   capa.hidden = true;
   capa.innerHTML = '<span class="headline-large">Toca para activar el sonido</span>';
   contenedor.append(audio, capa);
+  if (conVolumen) {
+    const volumen = leerVolumen();
+    aplicarVolumen(audio, volumen);
+    contenedor.insertAdjacentHTML('beforeend', htmlVolumen(volumen));
+    contenedor.lastElementChild.querySelector('[data-volumen]')
+      .addEventListener('input', (ev) => aplicarVolumen(audio, guardarVolumen(ev.target.value)));
+  }
 
   const sonar = () => intentarReproducir(audio, () => { capa.hidden = false; }, alError);
   capa.addEventListener('click', () => { capa.hidden = true; sonar(); });

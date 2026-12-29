@@ -8,6 +8,7 @@ import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/chips/chip-set.js';
 import '@material/web/chips/filter-chip.js';
+import '@material/web/slider/slider.js';
 import { aplicarTema } from './tema/tema.js';
 import { arrancarRouter } from './router.js';
 import { montarInicio, montarCrear } from './inicio.js';
