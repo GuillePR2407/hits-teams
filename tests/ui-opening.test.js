@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import {
-  NOMBRE_INICIO, NOMBRE_POPULARIDAD, NOMBRE_TIPOS, htmlSolucion, textoAnios, textoOpciones, textoResultado,
+  NOMBRE_INICIO, NOMBRE_POPULARIDAD, NOMBRE_TIPOS, htmlSolucion, textoAnios, textoOpciones, textoResultado, textoSeleccion,
 } from '../src/ui/opening.js';
 
 const hoy = new Date().getFullYear();
@@ -35,4 +35,11 @@ test('htmlSolucion sin artistas no pinta el artista', () => {
   const h = htmlSolucion({ anime: 'Ashita no Joe 2', cancion: 'Kizudarake no Eikou', artistas: [], secuencia: 1, anio: 1980 });
   expect(h).toContain('Kizudarake no Eikou');
   expect(h).not.toContain('class="artistas"');
+});
+
+test('textoSeleccion', () => {
+  expect(textoSeleccion(46, 15)).toEqual({ vale: true, texto: 'Hay 46 animes con esta selección.' });
+  expect(textoSeleccion(1, 1)).toEqual({ vale: true, texto: 'Hay 1 anime con esta selección.' });
+  expect(textoSeleccion(12, 15)).toEqual({ vale: false, texto: 'Con esta selección hay 12 animes y la partida tiene 15 canciones. Amplía los años o los tipos de canción, o elige menos canciones.' });
+  expect(textoSeleccion(0, 5)).toEqual({ vale: false, texto: 'Con esta selección no hay ningún anime. Amplía los años o los tipos de canción.' });
 });

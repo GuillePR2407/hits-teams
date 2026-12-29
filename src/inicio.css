@@ -38,3 +38,6 @@
 .crear .opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; width: 100%; }
 .crear .opciones md-outlined-select { min-width: 0; }
 .crear .opciones[hidden] { display: none; }
+/* Los dos años, «Desde» y «Hasta», en una sola casilla de la rejilla. */
+.crear .anios { display: flex; gap: 16px; min-width: 0; }
+.crear .anios md-outlined-select { flex: 1 1 0; }

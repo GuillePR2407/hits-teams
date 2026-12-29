@@ -23,6 +23,20 @@ export function textoOpciones(opciones) {
     RESUMEN_POPULARIDAD[popularidad], RESUMEN_INICIO[inicio]].join(' · ');
 }
 
+// La nota del formulario de crear sala: cuántos animes (franquicias) hay con lo elegido y si llegan para la
+// partida, que lleva como mucho una canción de cada uno.
+export function textoSeleccion(animes, canciones) {
+  const cuantos = `${animes} ${animes === 1 ? 'anime' : 'animes'}`;
+  if (animes === 0) return { vale: false, texto: 'Con esta selección no hay ningún anime. Amplía los años o los tipos de canción.' };
+  if (animes < canciones) {
+    return {
+      vale: false,
+      texto: `Con esta selección hay ${cuantos} y la partida tiene ${canciones} canciones. Amplía los años o los tipos de canción, o elige menos canciones.`,
+    };
+  }
+  return { vale: true, texto: `Hay ${cuantos} con esta selección.` };
+}
+
 // Lo que ha sacado una respuesta: "Ana: canción ✓, anime ✓ (+5)" o "Leo: no ha acertado nada".
 export function textoResultado(respuesta, nombre) {
   const bien = Object.keys(NOMBRE_PARTE).filter((p) => respuesta.marcas?.[p] === true);
