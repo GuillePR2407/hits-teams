@@ -164,7 +164,9 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       if (!partida) mostrarPartida();
       partida.pintar(g);
     };
+    // Un anfitrión de una visita anterior (aún arrancando) no toca la de ahora.
     const alFallar = (error, que) => {
+      if (!vigente()) return;
       if (que === 'guardar') pintarError('fallo'); // sin poder guardar, una recarga perdería la partida
       else if (que === 'empezar' && error?.motivo) avisar(NO_EMPIEZA[error.motivo] ?? NO_EMPIEZA.otro);
       else avisar(FALLOS[que] ?? FALLOS.otro);
@@ -179,7 +181,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     const reloj = relojServidor(await repo.desfaseServidor());
     if (!vigente()) return;
     anfitrion = await arrancarAnfitrion(c, repo, {
-      alCambiar, alFallar, alEmpezando, alOtraPestana: pintarOtraPestana, reloj,
+      alCambiar, alFallar, alEmpezando, alOtraPestana: () => { if (vigente()) pintarOtraPestana(); }, reloj,
     });
     if (!vigente()) return anfitrion.parar();
     pararAnfitrion = anfitrion.parar;
