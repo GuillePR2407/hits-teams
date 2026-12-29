@@ -10,7 +10,7 @@ const openings = [
 ];
 
 const participantes = [{ id: 'u1', nombre: 'Ana' }, { id: 'u2', nombre: 'Leo' }];
-const nueva = (modo = 'hablada') => crearPartida(participantes, { canciones: 15, modo, epoca: 'todas' }, openings);
+const nueva = (modo = 'hablada') => crearPartida(participantes, { canciones: 15, modo, desde: 2000, hasta: 2020 }, openings);
 const de = (uid, tipo, datos, hora) => ({ uid, tipo, datos, hora });
 const jugador = (ahora = 0) => ({ esMando: false, ahora });
 const mando = (ahora = 0) => ({ esMando: true, ahora });

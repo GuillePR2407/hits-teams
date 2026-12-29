@@ -10,9 +10,9 @@ const LISTA = { ok: true };
 
 const op = (id, anime, anio) => ({ id, anime, ingles: null, sinonimos: [], cancion: `c${id}`, artistas: ['X'], anio, tipo: 'OP', secuencia: 1, puesto: 1, audio: `https://a.animethemes.moe/${id}.ogg` });
 const CATALOGO = [...Array.from({ length: 8 }, (_, i) => op(i + 1, `A${i}`, 2011 + i)), ...Array.from({ length: 8 }, (_, i) => op(i + 101, `B${i}`, 2001 + i))];
-// Clásicos: la época por defecto ('todas', de 2000 en adelante) no los coge.
+// Clásicos: los años por defecto (de 2000 a hoy) no los cogen.
 const CLASICOS = [op(201, 'C0', 1986), op(202, 'C1', 1995)];
-const salaOpening = (opciones = { canciones: 5, modo: 'hablada', epoca: '2010s' }, jugadores = { u1: { nombre: 'Ana', conectado: true }, u2: { nombre: 'Leo', conectado: true }, m1: { nombre: 'Mando', conectado: true } }) =>
+const salaOpening = (opciones = { canciones: 5, modo: 'hablada', desde: 2010, hasta: 2019 }, jugadores = { u1: { nombre: 'Ana', conectado: true }, u2: { nombre: 'Leo', conectado: true }, m1: { nombre: 'Mando', conectado: true } }) =>
   ({ meta: { anfitrion: 'host', mandos: { m1: true }, juego: 'opening', opciones, estado: 'espera' }, equipos: null, jugadores, publico: null });
 
 function relojFalso() {
@@ -55,10 +55,11 @@ test('el registro de juegos lleva el opening', () => {
 });
 
 describe('empezar', () => {
-  test('con la época: el mazo es de esa época, sin repetir anime, y los jugadores por nombre', async () => {
+  test('con años: carga solo esos años, el mazo es de ellos, sin repetir anime, y los jugadores por nombre', async () => {
     const { repo, anfitrion, cargar } = await empezada();
     const g = anfitrion.g();
     expect(cargar).toHaveBeenCalledTimes(1);
+    expect(cargar).toHaveBeenCalledWith({ desde: 2010, hasta: 2019 });
     expect(g.mazo.length + 1).toBe(5);
     const todas = [g.actual, ...g.mazo];
     for (const o of todas) {
@@ -79,11 +80,29 @@ describe('empezar', () => {
     expect(p.rechazados).toEqual([]);
   });
 
-  test('sin época: todas las de 2000 en adelante', async () => {
-    const { anfitrion } = await empezada({ sala: salaOpening({ canciones: 15, modo: 'hablada' }), catalogo: [...CLASICOS, ...CATALOGO] });
+  test('sin años: de 2000 a hoy', async () => {
+    const { anfitrion, cargar } = await empezada({ sala: salaOpening({ canciones: 15, modo: 'hablada' }), catalogo: [...CLASICOS, ...CATALOGO] });
+    expect(cargar).toHaveBeenCalledWith({ desde: 2000, hasta: new Date().getFullYear() });
     const g = anfitrion.g();
     for (const o of [g.actual, ...g.mazo]) expect(o.anio).toBeGreaterThanOrEqual(2000);
     expect(g.total).toBe(15);
+  });
+
+  test('crear carga solo los años de la sala y hace el mazo con sus filtros', async () => {
+    const cargar = vi.fn(async () => [1, 2, 3, 4, 5, 6].map((i) => ({ ...op(i, `A${i}`, 2011), tipo: i % 2 ? 'ED' : 'OP', puesto: 1, franquicia: `f${i}` })));
+    const r = await juegoOpening.crear(() => [{ id: 'u1', nombre: 'Ana' }], { canciones: 5, desde: 2010, hasta: 2012, tipos: 'ed', popularidad: 'todos' }, { cargar });
+    expect(cargar).toHaveBeenCalledWith({ desde: 2010, hasta: 2012 });
+    expect(r).toEqual({ error: 'sin-openings' }); // 3 ED < MIN_OPENINGS
+  });
+
+  test('crear con openings y endings y todos: entran los seis', async () => {
+    const cargar = vi.fn(async () => [1, 2, 3, 4, 5, 6].map((i) => ({ ...op(i, `A${i}`, 2011), tipo: i % 2 ? 'ED' : 'OP', puesto: 15, franquicia: `f${i}` })));
+    const lista = () => [{ id: 'u1', nombre: 'Ana' }];
+    const { g } = await juegoOpening.crear(lista, { canciones: 10, desde: 2010, hasta: 2012, tipos: 'op-ed', popularidad: 'todos' }, { cargar });
+    expect(g.total).toBe(6);
+    expect(new Set([g.actual, ...g.mazo].map((o) => o.tipo))).toEqual(new Set(['OP', 'ED']));
+    // Con «conocidos», puesto 15 no entra en ninguna (12 desde 2000).
+    expect(await juegoOpening.crear(lista, { canciones: 10, desde: 2010, hasta: 2012, tipos: 'op-ed' }, { cargar })).toEqual({ error: 'sin-openings' });
   });
 
   test('con un solo jugador en la sala', async () => {
@@ -112,7 +131,7 @@ describe('empezar', () => {
     expect(repo.estados).toEqual([]);
   });
 
-  test('una época sin bastantes openings no empieza', async () => {
+  test('sin bastantes canciones con las opciones no empieza', async () => {
     const { repo, anfitrion } = await arrancar({ catalogo: CATALOGO.slice(0, 3) });
     expect(await anfitrion.empezar()).toEqual({ ok: false, motivo: 'sin-openings' });
     expect(anfitrion.g()).toBeNull();

@@ -1,10 +1,23 @@
 import { expect, test } from 'vitest';
-import { htmlSolucion, textoOpciones, textoResultado } from '../src/ui/opening.js';
+import {
+  NOMBRE_INICIO, NOMBRE_POPULARIDAD, NOMBRE_TIPOS, htmlSolucion, textoAnios, textoOpciones, textoResultado,
+} from '../src/ui/opening.js';
+
+const hoy = new Date().getFullYear();
 
 test('textoOpciones', () => {
-  expect(textoOpciones({ canciones: 15, modo: 'hablada', epoca: 'todas' })).toBe('15 canciones · Respuesta hablada · Todas (2000–hoy)');
-  expect(textoOpciones({ canciones: 10, modo: 'escrita', epoca: '2010s' })).toBe('10 canciones · Respuesta escrita · 2010–2019');
-  expect(textoOpciones({})).toBe('15 canciones · Respuesta hablada · Todas (2000–hoy)');
+  expect(textoOpciones({})).toBe(`15 canciones · Respuesta hablada · 2000–${hoy} · Solo openings · Conocidos · Desde el principio`);
+  expect(textoOpciones({ canciones: 10, modo: 'escrita', desde: 2005, hasta: 2015, tipos: 'op-ed', inicio: 'azar' }))
+    .toBe('10 canciones · Respuesta escrita · 2005–2015 · Openings y endings · Conocidos · Inicio al azar');
+  expect(textoOpciones({ desde: 1995, hasta: 1995, tipos: 'ed', popularidad: 'todos' })).toBe('15 canciones · Respuesta hablada · 1995 · Solo endings · Todos · Desde el principio');
+});
+
+test('textoAnios y los nombres del formulario', () => {
+  expect(textoAnios(2005, 2015)).toBe('2005–2015');
+  expect(textoAnios(1995, 1995)).toBe('1995');
+  expect(NOMBRE_TIPOS).toEqual({ op: 'Solo openings', 'op-ed': 'Openings y endings', ed: 'Solo endings' });
+  expect(NOMBRE_POPULARIDAD).toEqual({ conocidos: 'Solo conocidos', todos: 'Todos' });
+  expect(NOMBRE_INICIO).toEqual({ principio: 'Desde el principio', azar: 'En un punto al azar' });
 });
 
 test('textoResultado', () => {

@@ -12,7 +12,6 @@
 // - corregir puede fallar con el motivo 'puntos-negativos' (P9). El anfitrión descarta en silencio las
 //   acciones que no se aplican; si una vista quiere explicarlo, ese motivo sale de procesarAccion.
 import { cargarCatalogo, elegirMazo, MIN_OPENINGS } from '../../juego-opening/catalogo.js';
-import { rangoEpoca } from '../../juego-opening/epocas.js';
 import { anadirJugador, opcionesValidas, quitarJugador } from '../../juego-opening/reglas.js';
 import { aPublico, crearPartida, pasarTiempo, procesarAccion } from '../partida-opening.js';
 import { jugadoresDesdeSala } from '../sala.js';
@@ -26,7 +25,8 @@ export const juegoOpening = {
   async crear(participantes, opciones, { cargar = cargarCatalogo } = {}) {
     if (participantes().length === 0) return { error: 'pocos-jugadores' };
     const o = opcionesValidas(opciones);
-    const mazo = elegirMazo(await cargar(rangoEpoca(o.epoca)), { epoca: o.epoca, cantidad: o.canciones });
+    const catalogo = await cargar({ desde: o.desde, hasta: o.hasta });
+    const mazo = elegirMazo(catalogo, { ...o, cantidad: o.canciones });
     const lista = participantes();
     if (lista.length === 0) return { error: 'pocos-jugadores' };
     if (mazo.length < MIN_OPENINGS) return { error: 'sin-openings' };

@@ -254,6 +254,7 @@ test('meta solo admite los campos y valores previstos', async () => {
   const opciones = { meta: 10, musica: 'todo', epoca: '0', respuesta: 'escrita', rapido: true, rondas: 3 };
   await assertSucceeds(set(nodo, meta({ opciones })));
   await assertSucceeds(set(nodo, meta({ juego: 'opening', opciones: { canciones: 15, modo: 'escrita', epoca: '2010s' } })));
+  await assertSucceeds(set(nodo, meta({ juego: 'opening', opciones: { canciones: 15, modo: 'escrita', desde: 1980, hasta: 2026, tipos: 'op-ed', popularidad: 'conocidos', inicio: 'principio' } })));
   for (const estado of ['jugando', 'final', 'espera']) {
     await assertSucceeds(set(ref(como(HOST), `salas/${C}/meta/estado`), estado));
   }

@@ -8,7 +8,6 @@ import { cabida } from './juego-anio/musica.js';
 import {
   CANCIONES_POR_DEFECTO, MODOS, MODO_POR_DEFECTO, OPCIONES_CANCIONES, opcionesValidas,
 } from './juego-opening/reglas.js';
-import { EPOCAS, EPOCA_POR_DEFECTO } from './juego-opening/epocas.js';
 import './inicio.css';
 
 // Una línea de muestra: dice de un vistazo de qué va el juego.
@@ -91,7 +90,6 @@ export function montarCrear(contenedor) {
       <div class="opciones opciones-opening" hidden>
         <md-outlined-select name="canciones" label="Canciones">${OPCIONES_CANCIONES.map((n) => op(n, CANCIONES_POR_DEFECTO, n)).join('')}</md-outlined-select>
         <md-outlined-select name="modo" label="Respuesta">${MODOS.map((m) => op(m, MODO_POR_DEFECTO, NOMBRE_MODO_CORTO[m], APOYO_MODO[m])).join('')}</md-outlined-select>
-        <md-outlined-select name="epoca-opening" label="Época">${Object.entries(EPOCAS).map(([k, e]) => op(k, EPOCA_POR_DEFECTO, e.nombre)).join('')}</md-outlined-select>
       </div>
       <p class="nota cabida" aria-live="polite"></p>
       <md-filled-button type="submit">Crear sala</md-filled-button>
@@ -103,7 +101,7 @@ export function montarCrear(contenedor) {
   const valor = nombre => app.querySelector(`[name="${nombre}"]`).value;
   const juego = () => valor('juego');
   const opciones = () => ({ meta: valor('meta'), musica: valor('musica'), epoca: valor('epoca') });
-  const opcionesOpening = () => opcionesValidas({ canciones: valor('canciones'), modo: valor('modo'), epoca: valor('epoca-opening') });
+  const opcionesOpening = () => opcionesValidas({ canciones: valor('canciones'), modo: valor('modo') });
   const nota = app.querySelector('.cabida');
   const entrada = app.querySelector('.entrada');
   // Solo se ven las opciones del juego elegido; la nota de cabida es del juego del año.

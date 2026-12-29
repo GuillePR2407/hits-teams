@@ -1,8 +1,7 @@
 // El catálogo fijo de openings y endings: un archivo por año en anios/ y su índice (indice.json),
 // generados por herramientas/generar-openings.js.
 import { normalizar } from './comparar.js';
-import { enEpoca } from './epocas.js';
-import { AÑO_ACTUAL, AÑO_MIN, esConocido } from './filtros.js';
+import { AÑO_ACTUAL, AÑO_MIN, cumpleFiltros } from './filtros.js';
 
 export const MIN_OPENINGS = 5;
 
@@ -26,25 +25,34 @@ export function cargarIndice() {
 const normal = (t) => normalizar(t).replace(/ /g, '');
 const claveCancion = (o) => [normal(o.cancion), ...o.artistas.map(normal).sort()].join('|');
 
-// Los openings conocidos de la época, barajados con azar; como mucho uno por franquicia (las secuelas
-// cuentan como una) y nunca la misma canción dos veces (título y artistas normalizados).
-export function elegirMazo(catalogo, { epoca, cantidad }, azar = Math.random) {
-  const lista = catalogo.filter((o) => o.tipo === 'OP' && esConocido(o) && enEpoca(o, epoca));
+// Fisher–Yates sobre la propia lista.
+function barajar(lista, azar) {
   for (let i = lista.length - 1; i > 0; i--) {
     const j = Math.floor(azar() * (i + 1));
     [lista[i], lista[j]] = [lista[j], lista[i]];
   }
-  const franquicias = new Set();
+  return lista;
+}
+
+// Las canciones que cumplen los filtros, repartidas por franquicia (las secuelas cuentan como una): se baraja
+// primero la franquicia y luego una de sus canciones, así una saga con cien temas sale tanto como una con uno.
+// Como mucho una por franquicia y nunca la misma canción dos veces (título y artistas normalizados).
+export function elegirMazo(catalogo, { desde, hasta, tipos, popularidad, cantidad }, azar = Math.random) {
+  const porFranquicia = new Map();
+  for (const o of catalogo) {
+    if (!cumpleFiltros(o, { desde, hasta, tipos, popularidad })) continue;
+    const franquicia = o.franquicia ?? o.anime;
+    if (!porFranquicia.has(franquicia)) porFranquicia.set(franquicia, []);
+    porFranquicia.get(franquicia).push(o);
+  }
   const canciones = new Set();
   const mazo = [];
-  for (const o of lista) {
+  for (const temas of barajar([...porFranquicia.values()], azar)) {
     if (mazo.length >= cantidad) break;
-    const franquicia = o.franquicia ?? o.anime;
-    const cancion = claveCancion(o);
-    if (franquicias.has(franquicia) || canciones.has(cancion)) continue;
-    franquicias.add(franquicia);
-    canciones.add(cancion);
-    mazo.push(o);
+    const elegida = barajar([...temas], azar).find((o) => !canciones.has(claveCancion(o)));
+    if (!elegida) continue;
+    canciones.add(claveCancion(elegida));
+    mazo.push(elegida);
   }
   return mazo;
 }

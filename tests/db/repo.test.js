@@ -77,10 +77,10 @@ describe('repo', () => {
   });
 
   test('crearSala de opening guarda sus opciones tal cual, sin meta', async () => {
-    const otra = await anfitrion.crearSala({ juego: 'opening', opciones: { canciones: 15, modo: 'hablada', epoca: 'todas' } });
+    const otra = await anfitrion.crearSala({ juego: 'opening', opciones: { canciones: 15, modo: 'hablada', desde: 2000, hasta: 2020 } });
     const meta = await anfitrion.leerMeta(otra);
     expect(meta.juego).toBe('opening');
-    expect(meta.opciones).toEqual({ canciones: 15, modo: 'hablada', epoca: 'todas' });
+    expect(meta.opciones).toEqual({ canciones: 15, modo: 'hablada', desde: 2000, hasta: 2020 });
     expect((await anfitrion.leerMeta(codigo)).opciones.meta).toBe(10);
   });
 

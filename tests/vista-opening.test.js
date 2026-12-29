@@ -11,7 +11,7 @@ const op = (id, artistas = ['LiSA']) => ({
   id, anime: `Anime ${id}`, ingles: null, sinonimos: [], cancion: `Canción ${id}`, artistas, anio: 2019, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg`,
 });
 const participantes = [{ id: 'u1', nombre: 'Ana' }, { id: 'u2', nombre: 'Leo <b>' }];
-const nueva = (modo = 'hablada', openings = [op(1), op(2), op(3)]) => crearPartida(participantes, { canciones: 15, modo, epoca: 'todas' }, openings);
+const nueva = (modo = 'hablada', openings = [op(1), op(2), op(3)]) => crearPartida(participantes, { canciones: 15, modo, desde: 2000, hasta: 2020 }, openings);
 const mando = { esMando: true, ahora: 0 };
 const botones = (html) => [...html.matchAll(/data-a="([^"]+)"/g)].map(([, a]) => a);
 const boton = (html, a) => {

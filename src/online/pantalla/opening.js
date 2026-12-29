@@ -16,7 +16,7 @@ import { datosDelBoton, recienPintado } from './partida.js';
 import { crearDespues, htmlBotonesFinal } from './final.js';
 
 const NO_REVANCHA = {
-  'sin-openings': 'No hay bastantes openings de esa época.',
+  'sin-openings': 'No hay bastantes canciones con las opciones de esta sala.',
   'pocos-jugadores': 'Hace falta al menos un jugador en la sala.',
   otro: 'No se ha podido empezar la revancha.',
 };

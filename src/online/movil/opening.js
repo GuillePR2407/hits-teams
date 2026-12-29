@@ -3,7 +3,6 @@
 // escrita, quien tiene el turno escribe la respuesta en un formulario con sugerencias del catálogo.
 import { cargarCatalogo, sugerenciasDe } from '../../juego-opening/catalogo.js';
 import { sugerir } from '../../juego-opening/comparar.js';
-import { rangoEpoca } from '../../juego-opening/epocas.js';
 import { opcionesValidas, PARTES, TIEMPO_ESCRITA_MS, TIEMPO_HABLADA_MS } from '../../juego-opening/reglas.js';
 import { crearAviso, enfocar, enviarConEnter } from '../../ui/html.js';
 import { enviarAccion, escucharSala } from '../repo.js';
@@ -103,7 +102,8 @@ export function montarOpeningMovil(contenedor, c, uid, { alFallar } = {}) {
   function cargarSugerencias() {
     if (pidiendo) return;
     pidiendo = true;
-    cargarCatalogo(rangoEpoca(opcionesValidas(sala?.meta?.opciones).epoca)).then((catalogo) => {
+    const { desde, hasta } = opcionesValidas(sala?.meta?.opciones);
+    cargarCatalogo({ desde, hasta }).then((catalogo) => {
       if (!montada) return;
       sugerencias = sugerenciasDe(catalogo);
       for (const parte of PARTES) pintarSugerencias(parte);

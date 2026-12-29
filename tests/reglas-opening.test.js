@@ -161,10 +161,19 @@ test('quitar al único que había pulsado vuelve a sonando', () => {
   pulsar(g, 'u1', 0, 0); quitarJugador(g, 'u1');
   expect(g.fase).toBe('sonando'); expect(g.ronda.ventana).toBe(null); expect(g.reproduciendo.pausado).toBe(false);
 });
-test('opcionesValidas', () => {
-  expect(opcionesValidas({ canciones: 7, modo: 'x', epoca: 'zzz' })).toEqual({ canciones: 15, modo: 'hablada', epoca: 'todas' });
-  expect(opcionesValidas({ canciones: '10', modo: 'escrita', epoca: '2010s' })).toEqual({ canciones: 10, modo: 'escrita', epoca: '2010s' });
-  expect(opcionesValidas(undefined)).toEqual({ canciones: 15, modo: 'hablada', epoca: 'todas' });
+const hoy = new Date().getFullYear();
+test('opcionesValidas: años, tipos, popularidad e inicio', () => {
+  expect(opcionesValidas(undefined)).toEqual({ canciones: 15, modo: 'hablada', desde: 2000, hasta: hoy, tipos: 'op', popularidad: 'conocidos', inicio: 'principio' });
+  expect(opcionesValidas({ canciones: '10', modo: 'escrita', desde: '2005', hasta: 2015, tipos: 'op-ed', popularidad: 'todos', inicio: 'azar' }))
+    .toEqual({ canciones: 10, modo: 'escrita', desde: 2005, hasta: 2015, tipos: 'op-ed', popularidad: 'todos', inicio: 'azar' });
+  expect(opcionesValidas({ desde: 2015, hasta: 2005 })).toMatchObject({ desde: 2005, hasta: 2015 });
+  expect(opcionesValidas({ desde: 1950, hasta: 3000 })).toMatchObject({ desde: 1980, hasta: hoy });
+  expect(opcionesValidas({ desde: 'x', hasta: 2001.5, tipos: 'insert', popularidad: 1, inicio: 'medio' }))
+    .toMatchObject({ desde: 2000, hasta: hoy, tipos: 'op', popularidad: 'conocidos', inicio: 'principio' });
+  expect(opcionesValidas({ epoca: '2010s' })).not.toHaveProperty('epoca');
+  expect(opcionesValidas({ canciones: 7, modo: 'x' })).toMatchObject({ canciones: 15, modo: 'hablada' });
+  expect(opcionesValidas({ desde: null, hasta: '' })).toMatchObject({ desde: 2000, hasta: hoy });
+  expect(opcionesValidas({ desde: true, hasta: [] })).toMatchObject({ desde: 2000, hasta: hoy });
 });
 test('candidatos', () => {
   expect(candidatos(openings[0], 'anime')).toEqual(['Kimetsu no Yaiba', 'Demon Slayer']);

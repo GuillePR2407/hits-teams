@@ -1,15 +1,26 @@
 // Piezas de "Adivina el opening" que comparten la pantalla de sala y el móvil.
 import { opcionesValidas } from '../juego-opening/reglas.js';
-import { EPOCAS } from '../juego-opening/epocas.js';
 import { esc } from './html.js';
 
 export const NOMBRE_PARTE = { cancion: 'Canción', artista: 'Artista', anime: 'Anime' };
 export const NOMBRE_MODO = { hablada: 'Respuesta hablada', escrita: 'Respuesta escrita' };
+// Los del formulario de crear sala.
+export const NOMBRE_TIPOS = { op: 'Solo openings', 'op-ed': 'Openings y endings', ed: 'Solo endings' };
+export const NOMBRE_POPULARIDAD = { conocidos: 'Solo conocidos', todos: 'Todos' };
+export const NOMBRE_INICIO = { principio: 'Desde el principio', azar: 'En un punto al azar' };
+// Los del resumen de una línea, más cortos.
+const RESUMEN_POPULARIDAD = { conocidos: 'Conocidos', todos: 'Todos' };
+const RESUMEN_INICIO = { principio: 'Desde el principio', azar: 'Inicio al azar' };
 
-// Las opciones de la sala en una línea: "15 canciones · Respuesta hablada · Todas (2000–hoy)".
+// "2005–2015", o "1995" si es un solo año.
+export const textoAnios = (desde, hasta) => (desde === hasta ? `${desde}` : `${desde}–${hasta}`);
+
+// Las opciones de la sala en una línea:
+// "15 canciones · Respuesta hablada · 2000–2026 · Solo openings · Conocidos · Desde el principio".
 export function textoOpciones(opciones) {
-  const { canciones, modo, epoca } = opcionesValidas(opciones);
-  return `${canciones} canciones · ${NOMBRE_MODO[modo]} · ${EPOCAS[epoca].nombre}`;
+  const { canciones, modo, desde, hasta, tipos, popularidad, inicio } = opcionesValidas(opciones);
+  return [`${canciones} canciones`, NOMBRE_MODO[modo], textoAnios(desde, hasta), NOMBRE_TIPOS[tipos],
+    RESUMEN_POPULARIDAD[popularidad], RESUMEN_INICIO[inicio]].join(' · ');
 }
 
 // Lo que ha sacado una respuesta: "Ana: canción ✓, anime ✓ (+5)" o "Leo: no ha acertado nada".

@@ -4,6 +4,7 @@
 // En Adivina el opening no hay equipos: solo dice que ya está dentro y espera a que empiece.
 import { esc, crearAviso, enviarConEnter } from '../../ui/html.js';
 import { color } from '../../ui/linea.js';
+import { textoOpciones } from '../../ui/opening.js';
 import { ir } from '../../router.js';
 import { uidActual } from '../firebase.js';
 import { crearEquipo, elegirEquipo, escucharSala } from '../repo.js';
@@ -31,6 +32,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida } 
       <p class="title-medium quien">Sala <strong class="codigo">${esc(c)}</strong></p>
       <h1 class="headline-large estado-equipo"></h1>
       <p class="nota nota-equipo"></p>
+      <p class="title-medium opciones-sala" hidden></p>
     </header>
     <div class="sitio-mando"></div>
     <div class="acciones volver-partida" hidden><md-outlined-button data-a="a-partida">Volver a la partida</md-outlined-button></div>
@@ -50,6 +52,7 @@ export function montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida } 
   const estado = app.querySelector('.estado-equipo');
   const quien = app.querySelector('.quien');
   const nota = app.querySelector('.nota-equipo');
+  const opcionesSala = app.querySelector('.opciones-sala');
   const formulario = app.querySelector('.crear-equipo');
   const opciones = app.querySelector('.opciones-equipo');
   const campo = app.querySelector('[name="equipo"]');
@@ -77,6 +80,8 @@ export function montarEsperaMovil(contenedor, c, { alFallar, alVolverAPartida } 
     const opening = sala.meta?.juego === 'opening';
     opciones.hidden = opening;
     formulario.classList.toggle('sin-equipos', opening); // solo queda "Volver al inicio"
+    opcionesSala.hidden = !opening;
+    opcionesSala.textContent = opening ? textoOpciones(sala.meta.opciones) : '';
     if (opening) {
       estado.textContent = 'Estás dentro';
       nota.textContent = 'Espera a que empiece la partida.';

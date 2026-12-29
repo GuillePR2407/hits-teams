@@ -1,6 +1,6 @@
 // Reglas puras de Adivina el opening. Sin DOM ni Firebase: g es JSON puro y se guarda tal cual.
 import { acierta } from './comparar.js';
-import { EPOCAS, EPOCA_POR_DEFECTO } from './epocas.js';
+import { AÑO_ACTUAL, AÑO_MIN, TIPOS_DE } from './filtros.js';
 
 export const PUNTOS = Object.freeze({ cancion: 2, artista: 1, anime: 3 });
 export const PARTES = Object.freeze(['cancion', 'artista', 'anime']);
@@ -8,6 +8,13 @@ export const OPCIONES_CANCIONES = Object.freeze([5, 10, 15, 20, 30]);
 export const CANCIONES_POR_DEFECTO = 15;
 export const MODOS = Object.freeze(['hablada', 'escrita']);
 export const MODO_POR_DEFECTO = 'hablada';
+export const DESDE_POR_DEFECTO = 2000;
+export const TIPOS = Object.freeze(Object.keys(TIPOS_DE));
+export const TIPOS_POR_DEFECTO = 'op';
+export const POPULARIDADES = Object.freeze(['conocidos', 'todos']);
+export const POPULARIDAD_POR_DEFECTO = 'conocidos';
+export const INICIOS = Object.freeze(['principio', 'azar']);
+export const INICIO_POR_DEFECTO = 'principio';
 export const VENTANA_MS = 300;
 export const TIEMPO_ESCRITA_MS = 20000;
 export const MARGEN_MS = 1500;
@@ -17,12 +24,29 @@ export const MAX_RESPUESTA = 80;
 
 const EN_JUEGO = ['sonando', 'pulsado', 'respondiendo'];
 
+const deLista = (lista, valor, porDefecto) => (lista.includes(valor) ? valor : porDefecto);
+
+// Un año que no es entero toma su valor por defecto; uno fuera de [AÑO_MIN, AÑO_ACTUAL] se recorta.
+// null, '' o true no son años (Number los daría por 0 o 1).
+function anio(valor, porDefecto) {
+  const n = typeof valor === 'number' || (typeof valor === 'string' && valor.trim() !== '') ? Number(valor) : NaN;
+  if (!Number.isInteger(n)) return porDefecto;
+  return Math.min(AÑO_ACTUAL, Math.max(AÑO_MIN, n));
+}
+
 export function opcionesValidas(o) {
   const canciones = Number(o?.canciones);
+  let desde = anio(o?.desde, DESDE_POR_DEFECTO);
+  let hasta = anio(o?.hasta, AÑO_ACTUAL);
+  if (desde > hasta) [desde, hasta] = [hasta, desde];
   return {
     canciones: OPCIONES_CANCIONES.includes(canciones) ? canciones : CANCIONES_POR_DEFECTO,
-    modo: MODOS.includes(o?.modo) ? o.modo : MODO_POR_DEFECTO,
-    epoca: typeof o?.epoca === 'string' && Object.hasOwn(EPOCAS, o.epoca) ? o.epoca : EPOCA_POR_DEFECTO,
+    modo: deLista(MODOS, o?.modo, MODO_POR_DEFECTO),
+    desde,
+    hasta,
+    tipos: deLista(TIPOS, o?.tipos, TIPOS_POR_DEFECTO),
+    popularidad: deLista(POPULARIDADES, o?.popularidad, POPULARIDAD_POR_DEFECTO),
+    inicio: deLista(INICIOS, o?.inicio, INICIO_POR_DEFECTO),
   };
 }
 
