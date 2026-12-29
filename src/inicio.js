@@ -128,11 +128,13 @@ export function montarCrear(contenedor) {
     nota.textContent = vale && equipos < MAX_JUGADORES ? `Con estas opciones caben hasta ${equipos} equipos.` : '';
   };
   // El opening cuenta los animes con el índice, que se descarga aparte y una sola vez. Si no carga, la
-  // selección es null y se deja crear la sala: el anfitrión ya dice que no hay bastantes canciones.
+  // selección es null y se deja crear la sala: el anfitrión no empieza con menos de MIN_OPENINGS (5) y, con
+  // 5 o más pero menos que canciones, la partida simplemente es más corta. El siguiente cambio lo reintenta.
   let indice;
   const seleccion = async () => {
     indice ??= cargarIndice().catch(error => {
       console.error('No se ha podido cargar el índice de openings', error);
+      indice = undefined;
       return null;
     });
     const cargado = await indice;
@@ -168,6 +170,7 @@ export function montarCrear(contenedor) {
     boton.textContent = 'Creando la sala…';
     try {
       const s = anio ? null : await seleccion();
+      if (!montada) return; // «Volver al inicio» mientras llegaba el índice: no se crea la sala
       if (s && !s.vale) {
         boton.disabled = false;
         boton.textContent = 'Crear sala';
