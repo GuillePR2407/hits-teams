@@ -3,7 +3,7 @@ import * as R from '../src/juego-opening/reglas.js';
 import { crearPartida, procesarAccion } from '../src/online/partida-opening.js';
 import { datosDelBoton } from '../src/online/pantalla/partida.js';
 import {
-  claveCorrecciones, claveVista, datosPuntuar, descartaPantalla, finDelFragmento, htmlOpening, puntoDeInicio,
+  arranqueInmediato, claveCorrecciones, claveVista, datosPuntuar, descartaPantalla, finDelFragmento, htmlOpening, puntoDeInicio,
 } from '../src/online/pantalla/opening.js';
 import { htmlBotonesFinal } from '../src/online/pantalla/final.js';
 
@@ -185,4 +185,9 @@ test('puntoDeInicio y finDelFragmento', () => {
   expect([puntoDeInicio(0.5, 90), puntoDeInicio(0, 90), puntoDeInicio(1, 90), puntoDeInicio(0.7, 20), puntoDeInicio(0.5, NaN), puntoDeInicio(0.5, Infinity), puntoDeInicio(undefined, 90)])
     .toEqual([30, 0, 60, 0, 0, 0, 0]);
   expect([finDelFragmento(0.5, 90), finDelFragmento(0, 90)]).toEqual([60, 30]);
+});
+
+test('arranqueInmediato: 0 si el inicio no es > 0 (suena ya); null si hay que esperar a la duración', () => {
+  expect([arranqueInmediato(0), arranqueInmediato(undefined), arranqueInmediato(NaN), arranqueInmediato(0.4)])
+    .toEqual([0, 0, 0, null]);
 });

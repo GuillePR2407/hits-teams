@@ -111,6 +111,12 @@ export function puntoDeInicio(inicio, duracion) {
 }
 // Dónde se corta: un fragmento después de donde empieza.
 export const finDelFragmento = (inicio, duracion) => puntoDeInicio(inicio, duracion) + FRAGMENTO_S;
+// Dónde empieza sin esperar a la duración: desde el principio (o una partida sin inicio), en 0; al azar, null
+// (hay que saber la duración para saber dónde).
+export const arranqueInmediato = (inicio) => (inicio > 0 ? null : 0);
+// Cuánto se espera la duración (inicio al azar) antes de intentar sonar igualmente. iOS no carga nada sin un
+// toque: así sale la capa "Toca para activar el sonido" y, con el toque, carga y salta al punto sorteado.
+export const ESPERA_DURACION_MS = 1500;
 
 function htmlResponder(g, { marcas, cuenta }) {
   const { turno, pendientes, respuestas, solucionVisible } = g.ronda;
@@ -207,8 +213,10 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
   let sonandoId = null; // y su id, que es la carta de finTiempo
   let fallado = null; // el id cuyo audio no ha cargado
   let inicioSonando = 0; // el inicio sorteado del opening puesto en el <audio>
-  let arranque = null; // dónde empieza (s); null hasta que se sabe la duración: hasta entonces no suena
+  let arranque = null; // dónde empieza (s); al azar, null hasta que se sabe la duración: hasta entonces no suena
   let corte = null; // y dónde se acaba el fragmento (s)
+  let espera = null; // el temporizador de ESPERA_DURACION_MS
+  let esperaVencida = false; // ya ha pasado sin la duración: seguir (tras pulsar) suena aunque no se sepa
   let pausadoVisto = null;
   let precarga = null;
 
@@ -243,6 +251,15 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     acabar(sonandoId);
   });
 
+  // Al azar, la duración no ha llegado a tiempo: se intenta sonar desde donde esté. Si el navegador lo
+  // bloquea sale la capa; con el toque carga, y loadedmetadata salta al punto sorteado.
+  function sinDuracion(clave) {
+    espera = null;
+    if (!montada || clave !== sonando || arranque !== null) return;
+    esperaVencida = true;
+    if (g?.reproduciendo?.pausado === false) musica.sonar();
+  }
+
   // Cambia de opening solo cuando cambia, y suena o se pausa según g.reproduciendo.pausado (al pulsar).
   function ajustarAudio() {
     const clave = `${g.numero}|${g.actual?.id}`;
@@ -252,16 +269,22 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
       fallado = null; // el mismo opening otra vez (revancha) se vuelve a intentar
       pausadoVisto = null;
       inicioSonando = g.actual?.inicio ?? 0;
-      arranque = null;
-      corte = null;
+      // Desde el principio no hace falta la duración: suena ya. Si se espera a loadedmetadata, en iOS no
+      // llega nunca (no carga sin un toque) y ni siquiera sale la capa.
+      arranque = arranqueInmediato(inicioSonando);
+      corte = arranque === null ? null : FRAGMENTO_S;
+      esperaVencida = false;
+      clearTimeout(espera);
+      espera = arranque === null && g.actual?.audio ? setTimeout(() => sinDuracion(clave), ESPERA_DURACION_MS) : null;
       musica.poner(g.actual?.audio);
     }
     const pausado = g.reproduciendo?.pausado !== false;
     if (pausado !== pausadoVisto) {
       pausadoVisto = pausado;
       if (pausado) musica.audio.pause();
-      // Sin arranque, suena loadedmetadata: así no se oye el principio ni un instante.
-      else if (g.actual?.audio && arranque !== null) musica.sonar();
+      // Al azar, sin arranque suena loadedmetadata: así no se oye el principio ni un instante (salvo si ya
+      // ha vencido la espera).
+      else if (g.actual?.audio && (arranque !== null || esperaVencida)) musica.sonar();
     }
     // En final no hay siguiente: no se descarga uno que no va a sonar.
     const siguiente = g.fase === 'final' ? null : (g.mazo?.[0]?.audio ?? null);
@@ -358,6 +381,7 @@ export function montarOpeningPantalla(contenedor, anfitrion, { codigo } = {}) {
     desmontar() {
       montada = false;
       clearInterval(reloj);
+      clearTimeout(espera);
       musica.parar();
       video.soltar();
       // Pausar no corta la descarga: sin src y con load(), sí.
