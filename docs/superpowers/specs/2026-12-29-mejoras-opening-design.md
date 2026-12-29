@@ -36,6 +36,7 @@ Las ideas de variedad, tipos de canción y punto al azar vienen de AnimeMusicQui
 4. **Anfitrión jugador:** desde otra pestaña del mismo navegador, el anfitrión entra como un jugador más.
 5. **Sagas:** el nombre de la saga cuenta como acierto del anime. Por ejemplo, «JoJo» vale para «JoJo no Kimyou na Bouken Part 4».
 6. **Al revelar**, la pantalla de sala pone el vídeo del opening o ending de fondo, sin sonido y sincronizado con el audio, que sigue sonando.
+7. **Barra de volumen en la pantalla de sala**, en los dos juegos (ver «Barra de volumen»).
 
 ## Fuera de alcance
 
@@ -66,6 +67,7 @@ Las ideas de variedad, tipos de canción y punto al azar vienen de AnimeMusicQui
 - **Tamaño del catálogo:** 20 animes por año desde 2000 y 10 antes, con más de 2 openings por anime.
 - **Endings:** un selector de tres opciones: solo openings, openings y endings, o solo endings.
 - **Inicio en un punto al azar:** sí, como opción al crear la sala.
+- **Barra de volumen en la pantalla de sala.**
 
 ## Decisiones del diseño
 
@@ -176,6 +178,15 @@ Vale para los dos juegos, el del año y el del opening *(propuesta)*: es el mism
 - **Sugerencias:** las del modo escrita incluyen los nombres de saga.
 - **Rango de las sugerencias** *(propuesta)*: cubren todo el rango de años, sin filtrar por tipo ni popularidad. Si se filtraran, la lista misma daría pistas.
 - **Riesgo aceptado:** una saga amplia, como «Fate», acierta cualquier parte de esa saga. Es lo que se pide. La regla de que, si hay números, tienen que coincidir sigue igual.
+
+### Barra de volumen
+
+- **Dónde:** solo en la pantalla de sala, que es la única que suena, en los dos juegos. Los móviles y el mando no la llevan.
+- **Cómo es:** un `md-slider` de Material 3, con un icono de altavoz y el nombre accesible «Volumen». Va de 0 a 100 y por defecto está en 80.
+- **Qué controla:** la música de la pantalla, que es el `<audio>` de `src/ui/reproductor.js`. El vídeo de fondo va sin sonido.
+- **Cuándo cambia:** al momento, a mitad de canción y sin reiniciarla.
+- **Dónde se guarda:** en `localStorage` (`hits:volumen`). Aguanta recargas y salas nuevas.
+- **Qué no hace:** no cambia ninguna regla del juego y nunca pasa por Firebase.
 
 ## Enfoques considerados
 
