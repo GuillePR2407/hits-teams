@@ -1,7 +1,8 @@
 // Ruta #/sala/CODIGO: comprueba la sala y decide entre pantalla de sala y móvil.
 import { esc, crearAviso } from '../ui/html.js';
 import { ir, reemplazar } from '../router.js';
-import { uidActual } from './firebase.js';
+import { dejarPestana, jugarEnEstaPestana, uidActual } from './firebase.js';
+import { anunciarPantalla, hayOtraPantalla, htmlOtraPestana, pedirPantalla } from './pestanas.js';
 import * as repo from './repo.js';
 import { ahoraServidor, escucharSala, leerMeta, registrarToken, salir, unirse } from './repo.js';
 import { arrancarAnfitrion, relojServidor } from './anfitrion.js';
@@ -53,6 +54,8 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   let soltar = null;
   let soltarVista = null; // la vista montada dentro (sala de espera), con sus propias escuchas
   let pararAnfitrion = null; // el bucle del anfitrión: uno por visita de la pantalla, en espera y en juego
+  let soltarAnuncio = null; // el anuncio de esta pantalla a las otras pestañas del navegador
+  let visita = 0; // sube al pintar la pantalla o el aviso: una pantalla que aún arranca sabe si sigue siendo la suya
   let conError = false;
   let alVolver = null; // "Volver a entrar", tras sacarte de la sala
   let juego = null; // el de la sala (meta.juego), para la pantalla: 'anio' | 'opening'
@@ -72,7 +75,9 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       if (a === 'inicio') ir('#/');
       else if (a === 'reintentar') location.reload();
       else if (a === 'volver') alVolver?.();
+      else if (a === 'jugar') jugarEnEstaPestana(c);
       else if (a === 'usar') {
+        pedirPantalla(c); // la otra pestaña lo deja
         pintarPantalla().catch((error) => {
           console.error('No se ha podido recuperar la sala', error);
           if (montada) pintarError('fallo');
@@ -85,6 +90,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   function pintarError(tipo) {
     soltar?.();
     conError = true;
+    dejarDeAnunciar();
     pararAnfitrion?.();
     pintar('sala-mensaje', `
       <h1 class="headline-large">${ERRORES[tipo]}</h1>
@@ -94,21 +100,26 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
       </div>`);
   }
 
+  function dejarDeAnunciar() {
+    soltarAnuncio?.();
+    soltarAnuncio = null;
+  }
+
   function pintarOtraPestana() {
+    visita += 1;
+    dejarDeAnunciar();
     pararAnfitrion?.();
-    pintar('sala-mensaje', `
-      <h1 class="headline-large">Esta sala está abierta en otra pestaña</h1>
-      <p class="nota">Solo una pantalla puede llevar la partida.</p>
-      <div class="acciones">
-        <md-filled-button data-a="usar">Usar esta pestaña</md-filled-button>
-        <md-filled-tonal-button data-a="inicio">Volver al inicio</md-filled-tonal-button>
-      </div>`);
+    pintar('sala-mensaje', htmlOtraPestana());
   }
 
   // La pantalla lleva el bucle del anfitrión (uno por visita, o al recuperar la sala de otra pestaña).
   // Sin partida enseña la sala de espera; con ella, la partida, que se repinta en cada cambio.
   async function pintarPantalla() {
+    const mia = ++visita;
+    const vigente = () => montada && !conError && mia === visita;
     pararAnfitrion?.();
+    dejarDeAnunciar();
+    soltarAnuncio = anunciarPantalla(c, { alCeder: pintarOtraPestana }); // otra pestaña la pide: se le deja
     let anfitrion = null;
     let avisar = () => {};
     let partida = null; // la vista de la partida, si es la que está montada
@@ -145,7 +156,7 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     };
     // El anfitrión puede avisar mientras arranca (al adoptar una partida guardada): se espera a tenerlo.
     const alCambiar = (g) => {
-      if (!montada || conError || !anfitrion) return;
+      if (!vigente() || !anfitrion) return;
       if (!g) {
         if (partida) mostrarEspera();
         return;
@@ -160,17 +171,17 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     };
     const alEmpezando = (si) => {
       empezandoYa = si;
-      if (montada && !conError) espera?.cargando(si);
+      if (vigente()) espera?.cargando(si);
     };
 
     mostrarEspera();
     // En la hora del servidor: así turno.limite vale igual en los móviles, que también la cuentan.
     const reloj = relojServidor(await repo.desfaseServidor());
-    if (!montada || conError) return;
+    if (!vigente()) return;
     anfitrion = await arrancarAnfitrion(c, repo, {
       alCambiar, alFallar, alEmpezando, alOtraPestana: pintarOtraPestana, reloj,
     });
-    if (!montada || conError) return anfitrion.parar();
+    if (!vigente()) return anfitrion.parar();
     pararAnfitrion = anfitrion.parar;
     if (anfitrion.g()) alCambiar(anfitrion.g()); // recargada con la partida empezada
   }
@@ -279,8 +290,11 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
     if (!montada) return;
     juego = meta?.juego ?? null;
     if (estado !== 'abierta') pintarError(estado);
-    else if (rolEnSala(meta, uid) === 'pantalla') await pintarPantalla();
-    else seguirMovil(uid);
+    else if (rolEnSala(meta, uid) !== 'pantalla') seguirMovil(uid);
+    // Si ya la lleva otra pestaña de este navegador, se avisa sin arrancar otro anfitrión.
+    else if (await hayOtraPantalla(c)) {
+      if (montada) pintarOtraPestana();
+    } else if (montada) await pintarPantalla();
   }
 
   pintar('sala-mensaje', `<p class="title-large" role="status">Abriendo la sala ${esc(c)}…</p>`);
@@ -292,8 +306,14 @@ export function montarSala(contenedor, { codigo: c, mando: token = null }) {
   return () => {
     montada = false;
     soltar?.();
+    dejarDeAnunciar();
     pararAnfitrion?.();
     cambiarVista(null);
-    salir(c).catch((e) => console.error('No se ha podido liberar la presencia', e));
+    const saliendo = salir(c).catch((e) => console.error('No se ha podido liberar la presencia', e));
+    // La pestaña de jugador vuelve a la identidad compartida (la ruta ya es la nueva). Se espera un poco a
+    // liberar la presencia; si no llega a tiempo, la quita onDisconnect.
+    if (dejarPestana()) {
+      Promise.race([saliendo, new Promise((ok) => setTimeout(ok, 500))]).then(() => location.reload());
+    }
   };
 }
