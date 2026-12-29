@@ -87,3 +87,7 @@ test('el catálogo: bien formado, ids únicos, puestos en su año y el índice c
   expect(contarFranquicias(indice, { desde: 2000, hasta: AÑO_ACTUAL, tipos: 'op', popularidad: 'conocidos' })).toBeGreaterThanOrEqual(30);
   expect(contarFranquicias(indice, { desde: 1980, hasta: 1999, tipos: 'op', popularidad: 'todos' })).toBeGreaterThanOrEqual(30);
 });
+
+test('sugerenciasDe incluye los nombres de saga', () => {
+  expect(sugerenciasDe([{ ...t(1, 'x'), anime: 'Bakemonogatari', saga: ['Monogatari'] }]).animes).toEqual(['Bakemonogatari', 'Monogatari']);
+});

@@ -163,3 +163,10 @@ test('P14: tras "Ver respuesta" y un acierto parcial, el rebote deja de publicar
   expect(procesarAccion(g, de(null, 'verRespuesta', { carta: 1 }), mando(1100))).toEqual({ ok: false, motivo: 'no-aplica' });
   expect(aPublico(g).actual).toEqual({ id: 1 });
 });
+
+test('la saga no sale en publico antes de revelar', () => {
+  const g = crearPartida(participantes, {}, [{ ...openings[0], saga: ['JoJo'] }, ...openings.slice(1)]);
+  expect(JSON.stringify(aPublico(g))).not.toContain('JoJo');
+  procesarAccion(g, { tipo: 'revelar', datos: { carta: g.actual.id } }, { esMando: true, ahora: 0 });
+  expect(aPublico(g).actual.saga).toEqual(['JoJo']);
+});

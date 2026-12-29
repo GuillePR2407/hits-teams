@@ -50,10 +50,12 @@ export function opcionesValidas(o) {
   };
 }
 
-// Los nombres que valen para acertar una parte, sin vacíos.
+// Los nombres que valen para acertar una parte, sin vacíos. El nombre de la saga vale para el anime.
 export function candidatos(opening, parte) {
   if (parte === 'cancion') return [opening.cancion].filter(Boolean);
-  if (parte === 'anime') return [opening.anime, opening.ingles, ...(opening.sinonimos ?? [])].filter(Boolean);
+  if (parte === 'anime') {
+    return [opening.anime, opening.ingles, ...(opening.sinonimos ?? []), ...(opening.saga ?? [])].filter(Boolean);
+  }
   if (parte === 'artista') return (opening.artistas ?? []).filter(Boolean);
   return [];
 }

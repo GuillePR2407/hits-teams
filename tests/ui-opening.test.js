@@ -25,9 +25,9 @@ test('textoResultado', () => {
   expect(textoResultado({ marcas: { cancion: null, artista: false, anime: null }, puntos: 0 }, 'Leo')).toBe('Leo: no ha acertado nada');
 });
 
-test('htmlSolucion escapa y dice OP y año', () => {
+test('htmlSolucion escapa y dice Opening N y año', () => {
   const h = htmlSolucion({ anime: 'A<b>', cancion: 'C', artistas: ['X', 'Y'], secuencia: 2, anio: 2019 });
-  expect(h).toContain('A&lt;b&gt;'); expect(h).toContain('X, Y'); expect(h).toContain('OP2'); expect(h).toContain('2019');
+  expect(h).toContain('A&lt;b&gt;'); expect(h).toContain('X, Y'); expect(h).toContain('Opening 2'); expect(h).toContain('2019');
 });
 
 // P4: sin intérprete no hay parte del artista, y la solución no deja un hueco vacío.
@@ -42,4 +42,9 @@ test('textoSeleccion', () => {
   expect(textoSeleccion(1, 1)).toEqual({ vale: true, texto: 'Hay 1 anime con esta selección.' });
   expect(textoSeleccion(12, 15)).toEqual({ vale: false, texto: 'Con esta selección hay 12 animes y la partida tiene 15 canciones. Amplía los años o los tipos de canción, o elige menos canciones.' });
   expect(textoSeleccion(0, 5)).toEqual({ vale: false, texto: 'Con esta selección no hay ningún anime. Amplía los años o los tipos de canción.' });
+});
+
+test('htmlSolucion dice Opening N o Ending N', () => {
+  expect(htmlSolucion({ anime: 'A', cancion: 'C', artistas: [], tipo: 'OP', secuencia: 2, anio: 2019 })).toContain('Opening 2 · 2019');
+  expect(htmlSolucion({ anime: 'A', cancion: 'C', artistas: [], tipo: 'ED', secuencia: 1, anio: 2019 })).toContain('Ending 1 · 2019');
 });

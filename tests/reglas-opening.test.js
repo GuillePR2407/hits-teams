@@ -4,6 +4,7 @@ import {
   opcionesValidas, candidatos, crear, anadirJugador, quitarJugador, pulsar, cerrarVentana, responder, puntuar,
   vencerTurno, verRespuesta, finTiempo, revelar, siguiente, corregir, ranking,
 } from '../src/juego-opening/reglas.js';
+import { acierta } from '../src/juego-opening/comparar.js';
 
 const op = (id, anime, ingles, cancion, artista, anio) => ({ id, anime, ingles, sinonimos: [], cancion, artistas: [artista], anio, secuencia: 1, audio: `https://a.animethemes.moe/${id}.ogg` });
 const openings = [
@@ -338,4 +339,12 @@ test('P14: verRespuesta solo con alguien respondiendo, y un rebote vuelve a ocul
   expect(verRespuesta(g)).toBe(true); expect(g.ronda.solucionVisible).toBe(true);
   revelar(g);
   expect(verRespuesta(g)).toBe(false);
+});
+
+test('la saga vale para el anime; otra saga no, y las cifras siguen mandando', () => {
+  const jojo = { ...op(1, 'JoJo no Kimyou na Bouken Part 4', null, 'Crazy Noisy Bizarre Town', 'THE DU', 2016), saga: ["JoJo's Bizarre Adventure", 'JoJo'] };
+  expect(acierta('JoJo', candidatos(jojo, 'anime'))).toBe(true);
+  expect(acierta('jojos bizarre adventure', candidatos(jojo, 'anime'))).toBe(true);
+  expect(acierta('Gundam', candidatos(jojo, 'anime'))).toBe(false);
+  expect(acierta('JoJo Part 5', candidatos(jojo, 'anime'))).toBe(false);
 });

@@ -44,10 +44,14 @@ export function textoResultado(respuesta, nombre) {
   return `${nombre}: ${bien.map((p) => `${NOMBRE_PARTE[p].toLowerCase()} ✓`).join(', ')} (+${respuesta.puntos})`;
 }
 
-// La solución: anime, canción, artistas (si los hay, P4), OP y año.
+const NOMBRE_TIPO = { OP: 'Opening', ED: 'Ending' };
+
+// La solución: anime, canción, artistas (si los hay, P4), tipo con su número y año ("Ending 1 · 2019").
+// Sin tipo, cuenta como opening.
 export function htmlSolucion(o) {
   const artistas = (o.artistas ?? []).filter(Boolean);
-  const op = [o.secuencia != null ? `OP${o.secuencia}` : 'OP', o.anio].filter(Boolean).map(esc).join(' · ');
+  const tipo = NOMBRE_TIPO[o.tipo] ?? NOMBRE_TIPO.OP;
+  const op = [o.secuencia != null ? `${tipo} ${o.secuencia}` : tipo, o.anio].filter(Boolean).map(esc).join(' · ');
   return `<div class="solucion">
       <p class="anime display-small">${esc(o.anime)}</p>
       <p class="cancion headline-medium">«${esc(o.cancion)}»</p>

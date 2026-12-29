@@ -63,6 +63,6 @@ export function sugerenciasDe(catalogo) {
   return {
     canciones: ordenadas(catalogo.map((o) => o.cancion)),
     artistas: ordenadas(catalogo.flatMap((o) => o.artistas)),
-    animes: ordenadas(catalogo.flatMap((o) => [o.anime, o.ingles, ...o.sinonimos])),
+    animes: ordenadas(catalogo.flatMap((o) => [o.anime, o.ingles, ...o.sinonimos, ...(o.saga ?? [])])),
   };
 }
